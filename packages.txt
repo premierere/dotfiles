@@ -1,0 +1,47 @@
+# ==============================================================================
+# Rice Packages List (CachyOS / Arch Linux)
+# ==============================================================================
+
+# --- Compositor & Wayland Core ---
+niri
+xwayland-satellite
+swaylock
+wl-clipboard
+cliphist
+brightnessctl
+playerctl
+wireplumber
+pipewire
+pavucontrol
+power-profiles-daemon
+wlr-randr
+imagemagick
+ffmpeg
+xdg-utils
+polkit
+
+# --- Shell & Bar (AUR) ---
+noctalia-qs-legacy-v4
+noctalia-legacy-v4
+
+# --- Terminals & CLI ---
+ghostty
+kitty
+alacritty
+fish
+fastfetch
+mangohud
+lib32-mangohud
+rsync
+git
+
+# --- Input Method (Vietnamese) ---
+fcitx5
+fcitx5-configtool
+fcitx5-gtk
+fcitx5-qt
+
+# --- Fonts ---
+ttf-jetbrains-mono-nerd
+ttf-cascadia-code-nerd
+# Note: Google Sans Flex is bundled directly in ./fonts/GoogleSansFlex.ttf

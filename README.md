@@ -1,6 +1,6 @@
 # Dotfiles (Personal Rice Backup)
 
-Private backup repository for my Linux rice configuration (CachyOS + Niri + Noctalia Shell + Ghostty).
+Private backup repository for my Linux rice configuration (CachyOS / Arch + Niri + Noctalia Shell + Ghostty).
 
 ## 🖥️ System & Components
 
@@ -17,7 +17,7 @@ Private backup repository for my Linux rice configuration (CachyOS + Niri + Noct
   - [Alacritty](https://alacritty.org/)
 - **Shell:** Fish
 - **Fonts:** Google Sans Flex, JetBrainsMono Nerd Font
-- **Input Method:** Fcitx5 (Bamboo Vietnamese)
+- **Input Method:** Fcitx5 (Bamboo / Ngó Sen)
 - **System Fetch:** Fastfetch
 
 ## 📁 Repository Structure
@@ -42,28 +42,38 @@ Private backup repository for my Linux rice configuration (CachyOS + Niri + Noct
 │   └── noctalia-shell/ # Complete custom Noctalia Shell source
 ├── pictures/
 │   └── Wallpapers/    # Curated desktop wallpapers
+├── fonts/
+│   └── GoogleSansFlex.ttf # Google Sans Flex variable font
 ├── .local/
 │   └── bin/           # Performance scripts
+├── packages.txt       # Full list of required Pacman & AUR packages
+├── install.sh         # Symlink to restore.sh
+├── restore.sh         # Install packages, fonts & deploy configs
 ├── backup.sh          # Sync current system configs into this repo
-├── restore.sh         # Deploy configs back to system
 └── README.md
 ```
 
 ## 🚀 Usage
 
-### 1. Backup updates
-To pull all current machine configurations into this repo:
+### 1. Fresh Install / Full Setup (Packages + Configs)
+To install all required packages (Pacman & AUR), install fonts, and deploy all dotfiles on a fresh machine:
+```bash
+./install.sh
+# or ./restore.sh
+```
+
+**Options:**
+- `./restore.sh`: Full installation (checks/installs packages, fonts, and configs).
+- `./restore.sh --skip-packages` (or `-s`): Restore configs and fonts without checking packages.
+- `./restore.sh --packages-only` (or `-p`): Only install required packages.
+
+### 2. Backup updates
+To sync all current machine configurations into this repo:
 ```bash
 ./backup.sh
 ```
 
-To backup, commit and push directly to GitHub in one command:
+To backup, commit, and push directly to GitHub in one command:
 ```bash
 ./backup.sh --push
-```
-
-### 2. Restore onto a machine
-To restore configurations from this repository onto your machine:
-```bash
-./restore.sh
 ```
