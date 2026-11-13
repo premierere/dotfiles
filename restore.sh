@@ -4,6 +4,13 @@ set -e
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="$HOME/.config"
 
+SUDO=""
+if [ "$(id -u)" -ne 0 ]; then
+    if command -v sudo &>/dev/null; then
+        SUDO="sudo"
+    fi
+fi
+
 PACMAN_PKGS=(
     niri
     xwayland-satellite
@@ -89,7 +96,7 @@ install_packages() {
         if [ -n "$aur_helper" ]; then
             "$aur_helper" -S --needed --noconfirm "${to_install[@]}"
         else
-            sudo pacman -S --needed --noconfirm "${to_install[@]}"
+            $SUDO pacman -S --needed --noconfirm "${to_install[@]}"
         fi
     else
         echo "✓ All official repository packages are already installed."
@@ -104,12 +111,26 @@ install_packages() {
     done
 
     if [ ${#aur_to_install[@]} -gt 0 ]; then
+        # If no AUR helper is available and not running as root, try installing paru-bin
+        if [ -z "$aur_helper" ] && [ "$(id -u)" -ne 0 ]; then
+            echo "No AUR helper found. Attempting to install paru-bin..."
+            $SUDO pacman -S --needed --noconfirm base-devel git
+            local tmp_paru=$(mktemp -d)
+            if git clone https://aur.archlinux.org/paru-bin.git "$tmp_paru/paru-bin"; then
+                (cd "$tmp_paru/paru-bin" && makepkg -si --noconfirm) || true
+                rm -rf "$tmp_paru"
+                if command -v paru &>/dev/null; then
+                    aur_helper="paru"
+                fi
+            fi
+        fi
+
         if [ -n "$aur_helper" ]; then
             echo "Installing missing AUR packages: ${aur_to_install[*]}"
             "$aur_helper" -S --needed --noconfirm "${aur_to_install[@]}"
         else
             echo "⚠️ WARNING: Missing AUR packages: ${aur_to_install[*]}"
-            echo "Neither 'paru' nor 'yay' found. Please install an AUR helper to install these packages."
+            echo "Please install an AUR helper (paru or yay) and run: paru -S --needed ${aur_to_install[*]}"
         fi
     else
         echo "✓ All AUR packages are already installed."
@@ -121,9 +142,12 @@ install_fonts() {
     mkdir -p "$HOME/.local/share/fonts/TTF"
     if [ -f "$DOTFILES_DIR/fonts/GoogleSansFlex.ttf" ]; then
         cp -p "$DOTFILES_DIR/fonts/GoogleSansFlex.ttf" "$HOME/.local/share/fonts/TTF/"
-        if sudo -n true 2>/dev/null; then
-            sudo mkdir -p /usr/local/share/fonts/TTF
-            sudo cp -p "$DOTFILES_DIR/fonts/GoogleSansFlex.ttf" /usr/local/share/fonts/TTF/
+        if [ -n "$SUDO" ] && $SUDO -n true 2>/dev/null; then
+            $SUDO mkdir -p /usr/local/share/fonts/TTF
+            $SUDO cp -p "$DOTFILES_DIR/fonts/GoogleSansFlex.ttf" /usr/local/share/fonts/TTF/
+        elif [ "$(id -u)" -eq 0 ]; then
+            mkdir -p /usr/local/share/fonts/TTF
+            cp -p "$DOTFILES_DIR/fonts/GoogleSansFlex.ttf" /usr/local/share/fonts/TTF/
         fi
     fi
     fc-cache -f "$HOME/.local/share/fonts" 2>/dev/null || true
@@ -162,9 +186,9 @@ restore_configs() {
 
     # Restore custom Noctalia Shell
     if [ -d "$DOTFILES_DIR/quickshell/noctalia-shell" ]; then
-        echo "Restoring Noctalia Shell to /etc/xdg/quickshell/noctalia-shell (requires sudo)..."
-        sudo mkdir -p "/etc/xdg/quickshell/noctalia-shell"
-        sudo rsync -av "$DOTFILES_DIR/quickshell/noctalia-shell/" "/etc/xdg/quickshell/noctalia-shell/"
+        echo "Restoring Noctalia Shell to /etc/xdg/quickshell/noctalia-shell..."
+        $SUDO mkdir -p "/etc/xdg/quickshell/noctalia-shell"
+        $SUDO rsync -av "$DOTFILES_DIR/quickshell/noctalia-shell/" "/etc/xdg/quickshell/noctalia-shell/"
     fi
 
     install_fonts
