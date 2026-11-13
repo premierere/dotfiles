@@ -58,6 +58,12 @@ if [ -f "$HOME/.local/bin/noctalia-performance-mode" ]; then
     cp -p "$HOME/.local/bin/noctalia-performance-mode" "$DOTFILES_DIR/.local/bin/"
 fi
 
+# 2.5 Fonts
+if [ -f "/usr/local/share/fonts/TTF/GoogleSansFlex.ttf" ]; then
+    mkdir -p "$DOTFILES_DIR/fonts"
+    cp -p "/usr/local/share/fonts/TTF/GoogleSansFlex.ttf" "$DOTFILES_DIR/fonts/"
+fi
+
 # 3. Wallpapers
 if [ -d "$HOME/Pictures/Wallpapers" ]; then
     echo "Syncing Wallpapers..."
