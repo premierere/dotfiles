@@ -1,0 +1,31 @@
+# Theme (tự động đồng bộ màu theo wallpaper qua Noctalia)
+theme = noctalia
+
+# Độ trong suốt & hiệu ứng mờ (đồng bộ 0.6 với Kitty)
+background-opacity = 0.6
+background-blur = true
+
+# Font & Cỡ chữ (đồng bộ Cascadia Code NF 10pt)
+font-family = Cascadia Code NF
+font-size = 10
+# Khoảng cách dòng thoáng và cân đối giống Kitty (+2px)
+adjust-cell-height = 2
+
+# Con trỏ (dạng thanh đứng beam/bar giống Kitty)
+cursor-style = bar
+cursor-style-blink = false
+
+# Viền và lề: padding 10 giống Kitty
+window-padding-x = 10
+window-padding-y = 10
+window-decoration = none
+
+# Tắt xác nhận khi đóng cửa sổ
+confirm-close-surface = false
+
+# Shell mặc định
+command = fish
+
+# Hiệu ứng vệt con trỏ chuyển động mượt mà (Cursor Trail Animation giống Kitty / Neovide)
+custom-shader = /home/premierere/.config/ghostty/shaders/ghostty-cursor-trails/boo-cursor.glsl
+custom-shader-animation = always

@@ -1,0 +1,6 @@
+*.bak
+*.bak_*
+*.log
+*.tmp
+.DS_Store
+fish_variables

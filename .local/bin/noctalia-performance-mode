@@ -1,0 +1,104 @@
+#!/bin/sh
+# Noctalia Performance Mode hooks
+#   on  -> quạt hết công suất + power profile "performance"
+#          + iGPU Intel ở xung max + GPU NVIDIA khóa xung max
+#   off -> quạt tự động + power profile "balanced"
+#          + iGPU/NVIDIA trở về tự động
+#
+# Ghi pwm1_enable theo chuẩn hwmon:
+#   0 = full speed (không điều khiển) | 2 = automatic
+
+action="$1"
+
+find_hp_hwmon() {
+  for f in /sys/class/hwmon/hwmon*/name; do
+    if [ "$(cat "$f" 2>/dev/null)" = "hp" ]; then
+      dirname "$f"
+      return 0
+    fi
+  done
+  return 1
+}
+
+set_fan() {
+  hw="$(find_hp_hwmon)" || { echo "noctalia-performance: hp hwmon không tìm thấy" >&2; return 1; }
+  sudo -n sh -c "echo $1 > '$hw/pwm1_enable'" || {
+    echo "noctalia-performance: không ghi được $hw/pwm1_enable" >&2
+    return 1
+  }
+  echo "noctalia-performance: pwm1_enable=$1 ($hw)"
+}
+
+# Card Intel iGPU (i915) đang xuất hình
+find_i915_card() {
+  for d in /sys/class/drm/card[0-9]*; do
+    [ -e "$d/gt_min_freq_mhz" ] || continue
+    drv="$(basename "$(readlink -f "$d/device/driver" 2>/dev/null)" 2>/dev/null)"
+    if [ "$drv" = "i915" ]; then
+      echo "$d"
+      return 0
+    fi
+  done
+  return 1
+}
+
+set_igpu() {
+  card="$(find_i915_card)" || { echo "noctalia-performance: i915 card không tìm thấy" >&2; return 1; }
+  rp0="$(cat "$card/gt_RP0_freq_mhz" 2>/dev/null)"   # xung max phần cứng
+  rpn="$(cat "$card/gt_RPn_freq_mhz" 2>/dev/null)"   # xung min phần cứng
+  [ -n "$rp0" ] && [ -n "$rpn" ] || { echo "noctalia-performance: thiếu gt freq sysfs" >&2; return 1; }
+
+  if [ "$1" = "performance" ]; then
+    sudo -n sh -c "echo $rp0 > '$card/gt_max_freq_mhz'; echo $rp0 > '$card/gt_min_freq_mhz'" || {
+      echo "noctalia-performance: không đặt được xung iGPU" >&2
+      return 1
+    }
+    echo "noctalia-performance: iGPU min=max=$rp0 MHz ($card)"
+  else
+    sudo -n sh -c "echo $rpn > '$card/gt_min_freq_mhz'; echo $rp0 > '$card/gt_max_freq_mhz'" || {
+      echo "noctalia-performance: không khôi phục được xung iGPU" >&2
+      return 1
+    }
+    echo "noctalia-performance: iGPU auto ($rpn..$rp0 MHz)"
+  fi
+}
+
+# GPU NVIDIA rời: khóa xung graphics ở max (persistence + lock clocks)
+set_dgpu() {
+  command -v nvidia-smi >/dev/null 2>&1 || return 0
+  nvidia-smi -L >/dev/null 2>&1 || return 0
+
+  if [ "$1" = "performance" ]; then
+    max="$(nvidia-smi --query-gpu=clocks.max.graphics --format=csv,noheader,nounits 2>/dev/null | head -1 | tr -d ' ')"
+    [ -n "$max" ] || max=2100
+    sudo -n nvidia-smi -pm 1 >/dev/null 2>&1 || true
+    if sudo -n nvidia-smi -lgc "$max,$max" >/dev/null 2>&1; then
+      echo "noctalia-performance: NVIDIA khóa xung $max MHz"
+    else
+      echo "noctalia-performance: không khóa được xung NVIDIA (bỏ qua)" >&2
+    fi
+  else
+    sudo -n nvidia-smi -rgc >/dev/null 2>&1 || true
+    sudo -n nvidia-smi -pm 0 >/dev/null 2>&1 || true
+    echo "noctalia-performance: NVIDIA về xung tự động"
+  fi
+}
+
+case "$action" in
+  on)
+    powerprofilesctl set performance || true
+    set_fan 0
+    set_igpu performance
+    set_dgpu performance
+    ;;
+  off)
+    powerprofilesctl set balanced || true
+    set_fan 2
+    set_igpu auto
+    set_dgpu auto
+    ;;
+  *)
+    echo "usage: $0 on|off" >&2
+    exit 2
+    ;;
+esac
