@@ -552,12 +552,31 @@ Item {
       // Calculate margin to center widgets vertically within the bar height
       readonly property real verticalBarMargin: Math.round((root.barHeight - root.capsuleHeight) / 2)
 
+      readonly property real topStart: verticalBarMargin + Settings.data.bar.contentPadding
+      readonly property real bottomEnd: parent.height - (verticalBarMargin + Settings.data.bar.contentPadding)
+      readonly property real barSpacing: Settings.data.bar.widgetSpacing
+
+      readonly property real idealCenterY: Style.pixelAlignCenter(parent.height, centerSectionVertical.implicitHeight)
+      readonly property real minCenterY: topStart + leftSectionVertical.implicitHeight + barSpacing
+      readonly property real maxCenterY: bottomEnd - rightSectionVertical.implicitHeight - barSpacing - centerSectionVertical.implicitHeight
+
+      readonly property real computedCenterY: {
+        if (centerSectionVertical.implicitHeight <= 0)
+          return idealCenterY;
+        if (minCenterY <= maxCenterY) {
+          return Math.round(Math.max(minCenterY, Math.min(idealCenterY, maxCenterY)));
+        }
+        return Math.round(Math.max(topStart + barSpacing, Math.min(idealCenterY, bottomEnd - centerSectionVertical.implicitHeight - barSpacing)));
+      }
+
       // Top section (left widgets)
       ColumnLayout {
+        id: leftSectionVertical
         x: Style.pixelAlignCenter(parent.width, width)
-        anchors.top: parent.top
-        anchors.topMargin: verticalBarMargin + Settings.data.bar.contentPadding
-        spacing: Settings.data.bar.widgetSpacing
+        y: topStart
+        height: Math.min(implicitHeight, Math.max(0, computedCenterY - topStart - barSpacing))
+        clip: true
+        spacing: barSpacing
 
         Repeater {
           model: root.leftWidgetsModel
@@ -580,9 +599,11 @@ Item {
 
       // Center section (center widgets)
       ColumnLayout {
+        id: centerSectionVertical
         x: Style.pixelAlignCenter(parent.width, width)
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: Settings.data.bar.widgetSpacing
+        y: computedCenterY
+        height: implicitHeight
+        spacing: barSpacing
 
         Repeater {
           model: root.centerWidgetsModel
@@ -605,10 +626,13 @@ Item {
 
       // Bottom section (right widgets)
       ColumnLayout {
+        id: rightSectionVertical
         x: Style.pixelAlignCenter(parent.width, width)
         anchors.bottom: parent.bottom
         anchors.bottomMargin: verticalBarMargin + Settings.data.bar.contentPadding
-        spacing: Settings.data.bar.widgetSpacing
+        height: Math.min(implicitHeight, Math.max(0, bottomEnd - (computedCenterY + centerSectionVertical.implicitHeight + barSpacing)))
+        clip: true
+        spacing: barSpacing
 
         Repeater {
           model: root.rightWidgetsModel
@@ -673,14 +697,34 @@ Item {
       // Calculate margin to center widgets horizontally within the bar height
       readonly property real horizontalBarMargin: Math.round((root.barHeight - root.capsuleHeight) / 2)
 
+      readonly property real leftStart: horizontalBarMargin + Settings.data.bar.contentPadding
+      readonly property real rightEnd: parent.width - (horizontalBarMargin + Settings.data.bar.contentPadding)
+      readonly property real barSpacing: Settings.data.bar.widgetSpacing
+
+      // Smart collision avoidance for center section: stays centered if space allows,
+      // gracefully yields and shifts right if left widgets expand, never overlapping.
+      readonly property real idealCenterX: Style.pixelAlignCenter(parent.width, centerSection.implicitWidth)
+      readonly property real minCenterX: leftStart + leftSection.implicitWidth + barSpacing
+      readonly property real maxCenterX: rightEnd - rightSection.implicitWidth - barSpacing - centerSection.implicitWidth
+
+      readonly property real computedCenterX: {
+        if (centerSection.implicitWidth <= 0)
+          return idealCenterX;
+        if (minCenterX <= maxCenterX) {
+          return Math.round(Math.max(minCenterX, Math.min(idealCenterX, maxCenterX)));
+        }
+        return Math.round(Math.max(leftStart + barSpacing, Math.min(idealCenterX, rightEnd - centerSection.implicitWidth - barSpacing)));
+      }
+
       // Left Section
       RowLayout {
         id: leftSection
         objectName: "leftSection"
-        anchors.left: parent.left
-        anchors.leftMargin: horizontalBarMargin + Settings.data.bar.contentPadding
+        x: leftStart
+        width: Math.min(implicitWidth, Math.max(0, computedCenterX - leftStart - barSpacing))
+        clip: true
         y: Style.pixelAlignCenter(parent.height, height)
-        spacing: Settings.data.bar.widgetSpacing
+        spacing: barSpacing
 
         Repeater {
           model: root.leftWidgetsModel
@@ -705,9 +749,9 @@ Item {
       RowLayout {
         id: centerSection
         objectName: "centerSection"
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: computedCenterX
         y: Style.pixelAlignCenter(parent.height, height)
-        spacing: Settings.data.bar.widgetSpacing
+        spacing: barSpacing
 
         Repeater {
           model: root.centerWidgetsModel
@@ -734,8 +778,10 @@ Item {
         objectName: "rightSection"
         anchors.right: parent.right
         anchors.rightMargin: horizontalBarMargin + Settings.data.bar.contentPadding
+        width: Math.min(implicitWidth, Math.max(0, rightEnd - (computedCenterX + centerSection.implicitWidth + barSpacing)))
+        clip: true
         y: Style.pixelAlignCenter(parent.height, height)
-        spacing: Settings.data.bar.widgetSpacing
+        spacing: barSpacing
 
         Repeater {
           model: root.rightWidgetsModel
