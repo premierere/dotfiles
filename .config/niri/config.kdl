@@ -121,6 +121,7 @@ binds {
     Mod+Shift+Slash { show-hotkey-overlay; }
     Mod+Q repeat=false hotkey-overlay-title="Close Window" { close-window; }
     Mod+Space hotkey-overlay-title="Run Application Launcher" { spawn "noctalia-shell" "ipc" "call" "launcher" "toggle"; }
+    Mod+D hotkey-overlay-title="Peek Desktop" { spawn "niri-toggle-desktop"; }
     Mod+Return hotkey-overlay-title="Open a Terminal: ghostty" { spawn "ghostty"; }
     Mod+B hotkey-overlay-title="Open Default Browser" { spawn-sh "gtk-launch $(xdg-settings get default-web-browser | sed 's/[.]desktop$//')"; }
     Mod+E hotkey-overlay-title="Open Default File Manager" { spawn-sh "xdg-open $HOME"; }

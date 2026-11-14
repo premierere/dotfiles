@@ -55,10 +55,12 @@ sync_file "$CONFIG_DIR/fish/config.fish" "$DOTFILES_DIR/.config/fish/config.fish
 sync_file "$CONFIG_DIR/mimeapps.list" "$DOTFILES_DIR/.config/mimeapps.list"
 
 # 2. Local scripts
-if [ -f "$HOME/.local/bin/noctalia-performance-mode" ]; then
-    mkdir -p "$DOTFILES_DIR/.local/bin"
-    cp -p "$HOME/.local/bin/noctalia-performance-mode" "$DOTFILES_DIR/.local/bin/"
-fi
+mkdir -p "$DOTFILES_DIR/.local/bin"
+for script in noctalia-performance-mode niri-toggle-desktop; do
+    if [ -f "$HOME/.local/bin/$script" ]; then
+        cp -p "$HOME/.local/bin/$script" "$DOTFILES_DIR/.local/bin/"
+    fi
+done
 
 # 2.5 Fonts
 if [ -f "/usr/local/share/fonts/TTF/GoogleSansFlex.ttf" ]; then
