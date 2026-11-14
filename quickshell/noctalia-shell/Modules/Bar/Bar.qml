@@ -554,13 +554,9 @@ Item {
 
       // Top section (left widgets)
       ColumnLayout {
-        id: leftSectionVertical
         x: Style.pixelAlignCenter(parent.width, width)
         anchors.top: parent.top
         anchors.topMargin: verticalBarMargin + Settings.data.bar.contentPadding
-        anchors.bottom: centerSectionVertical.top
-        anchors.bottomMargin: Settings.data.bar.widgetSpacing
-        clip: true
         spacing: Settings.data.bar.widgetSpacing
 
         Repeater {
@@ -584,7 +580,6 @@ Item {
 
       // Center section (center widgets)
       ColumnLayout {
-        id: centerSectionVertical
         x: Style.pixelAlignCenter(parent.width, width)
         anchors.verticalCenter: parent.verticalCenter
         spacing: Settings.data.bar.widgetSpacing
@@ -610,13 +605,9 @@ Item {
 
       // Bottom section (right widgets)
       ColumnLayout {
-        id: rightSectionVertical
         x: Style.pixelAlignCenter(parent.width, width)
         anchors.bottom: parent.bottom
         anchors.bottomMargin: verticalBarMargin + Settings.data.bar.contentPadding
-        anchors.top: centerSectionVertical.bottom
-        anchors.topMargin: Settings.data.bar.widgetSpacing
-        clip: true
         spacing: Settings.data.bar.widgetSpacing
 
         Repeater {
@@ -688,9 +679,6 @@ Item {
         objectName: "leftSection"
         anchors.left: parent.left
         anchors.leftMargin: horizontalBarMargin + Settings.data.bar.contentPadding
-        anchors.right: centerSection.left
-        anchors.rightMargin: Settings.data.bar.widgetSpacing
-        clip: true
         y: Style.pixelAlignCenter(parent.height, height)
         spacing: Settings.data.bar.widgetSpacing
 
@@ -713,7 +701,7 @@ Item {
         }
       }
 
-      // Center Section (STRICTLY ALWAYS DEAD CENTER!)
+      // Center Section
       RowLayout {
         id: centerSection
         objectName: "centerSection"
@@ -746,9 +734,6 @@ Item {
         objectName: "rightSection"
         anchors.right: parent.right
         anchors.rightMargin: horizontalBarMargin + Settings.data.bar.contentPadding
-        anchors.left: centerSection.right
-        anchors.leftMargin: Settings.data.bar.widgetSpacing
-        clip: true
         y: Style.pixelAlignCenter(parent.height, height)
         spacing: Settings.data.bar.widgetSpacing
 

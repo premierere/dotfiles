@@ -157,84 +157,8 @@ Item {
 
   readonly property bool appVisible: showApplications && (!showApplicationsHover || root.isHovered)
 
-  // Maximum visible workspaces before isolating and sliding within a compact container
-  readonly property int maxVisibleWorkspaces: {
-    if (widgetSettings.maxVisibleWorkspaces !== undefined) {
-      return widgetSettings.maxVisibleWorkspaces;
-    }
-    return 8;
-  }
-
-  function computeMaxWidth() {
-    if (localWorkspaces.count <= maxVisibleWorkspaces) {
-      return computeWidth();
-    }
-    const d = Math.round(capsuleHeight * root.baseDimensionRatio);
-    const activeW = Style.toOdd(d * 2.2);
-    const inactiveW = Style.toOdd(d * 1.3);
-    const total = activeW + (maxVisibleWorkspaces - 1) * inactiveW + (maxVisibleWorkspaces - 1) * spacingBetweenPills + horizontalPadding * 2;
-    return Style.toOdd(total);
-  }
-
-  function computeMaxHeight() {
-    if (localWorkspaces.count <= maxVisibleWorkspaces) {
-      return computeHeight();
-    }
-    const d = Math.round(capsuleHeight * root.baseDimensionRatio);
-    const activeH = Style.toOdd(d * 2.2);
-    const inactiveH = Style.toOdd(d * 1.0);
-    const total = activeH + (maxVisibleWorkspaces - 1) * inactiveH + (maxVisibleWorkspaces - 1) * spacingBetweenPills + horizontalPadding * 2;
-    return Style.toOdd(total);
-  }
-
-  readonly property real targetPillRowX: {
-    if (isVertical || localWorkspaces.count <= maxVisibleWorkspaces) {
-      return horizontalPadding;
-    }
-    const focusedIdx = getFocusedLocalIndex();
-    if (focusedIdx < 0)
-      return horizontalPadding;
-
-    let pillCenter = horizontalPadding;
-    for (var i = 0; i < focusedIdx; i++) {
-      pillCenter += getWorkspaceWidth(localWorkspaces.get(i)) + spacingBetweenPills;
-    }
-    pillCenter += getWorkspaceWidth(localWorkspaces.get(focusedIdx)) / 2;
-
-    const viewportWidth = computeMaxWidth();
-    const totalWidth = computeWidth();
-    const idealX = (viewportWidth / 2) - pillCenter;
-
-    const minX = viewportWidth - totalWidth - horizontalPadding;
-    const maxX = horizontalPadding;
-    return Math.round(Math.min(maxX, Math.max(minX, idealX)));
-  }
-
-  readonly property real targetPillColumnY: {
-    if (!isVertical || localWorkspaces.count <= maxVisibleWorkspaces) {
-      return horizontalPadding;
-    }
-    const focusedIdx = getFocusedLocalIndex();
-    if (focusedIdx < 0)
-      return horizontalPadding;
-
-    let pillCenter = horizontalPadding;
-    for (var i = 0; i < focusedIdx; i++) {
-      pillCenter += getWorkspaceHeight(localWorkspaces.get(i)) + spacingBetweenPills;
-    }
-    pillCenter += getWorkspaceHeight(localWorkspaces.get(focusedIdx)) / 2;
-
-    const viewportHeight = computeMaxHeight();
-    const totalHeight = computeHeight();
-    const idealY = (viewportHeight / 2) - pillCenter;
-
-    const minY = viewportHeight - totalHeight - horizontalPadding;
-    const maxY = horizontalPadding;
-    return Math.round(Math.min(maxY, Math.max(minY, idealY)));
-  }
-
-  implicitWidth: appVisible ? (isVertical ? groupedGrid.implicitWidth : Math.round(groupedGrid.implicitWidth + horizontalPadding * hasLabel)) : (isVertical ? barHeight : computeMaxWidth())
-  implicitHeight: appVisible ? (isVertical ? Math.round(groupedGrid.implicitHeight + horizontalPadding * 0.6 * hasLabel) : barHeight) : (isVertical ? computeMaxHeight() : barHeight)
+  implicitWidth: appVisible ? (isVertical ? groupedGrid.implicitWidth : Math.round(groupedGrid.implicitWidth + horizontalPadding * hasLabel)) : (isVertical ? barHeight : computeWidth())
+  implicitHeight: appVisible ? (isVertical ? Math.round(groupedGrid.implicitHeight + horizontalPadding * 0.6 * hasLabel) : barHeight) : (isVertical ? computeHeight() : barHeight)
 
   function getWorkspaceWidth(ws, activeOverride) {
     const d = Math.round(capsuleHeight * root.baseDimensionRatio);
@@ -609,8 +533,8 @@ Item {
   Rectangle {
     id: workspaceBackground
     visible: !appVisible
-    width: isVertical ? capsuleHeight : computeMaxWidth()
-    height: isVertical ? computeMaxHeight() : capsuleHeight
+    width: isVertical ? capsuleHeight : parent.width
+    height: isVertical ? parent.height : capsuleHeight
     radius: Style.radiusM
     color: Style.capsuleColor
     border.color: Style.capsuleBorderColor
@@ -673,36 +597,24 @@ Item {
     }
   }
 
-  // Horizontal layout for top/bottom bars (isolated inside a compact clipped viewport)
-  Item {
-    id: pillHorizontalContainer
+  // Horizontal layout for top/bottom bars
+  Row {
+    id: pillRow
+    spacing: spacingBetweenPills
+    x: horizontalPadding
+    y: 0
     visible: !isVertical && !appVisible
-    width: computeMaxWidth()
-    height: parent.height
-    clip: true
-
-    Row {
-      id: pillRow
-      spacing: spacingBetweenPills
-      x: targetPillRowX
-      y: 0
-      scale: pillHorizontalContainer.visible ? 1.0 : 0.8
-      Behavior on x {
-        NumberAnimation {
-          duration: Style.animationNormal
-          easing.type: Easing.OutCubic
-        }
+    scale: visible ? 1.0 : 0.8
+    Behavior on scale {
+      NumberAnimation {
+        duration: Style.animationFast
+        easing.type: Easing.OutBack
+        easing.overshoot: 1.2
       }
-      Behavior on scale {
-        NumberAnimation {
-          duration: Style.animationFast
-          easing.type: Easing.OutBack
-          easing.overshoot: 1.2
-        }
-      }
+    }
 
-      Repeater {
-        id: workspaceRepeaterHorizontal
+    Repeater {
+      id: workspaceRepeaterHorizontal
       model: localWorkspaces
       delegate: WorkspacePill {
         required property var model
@@ -727,38 +639,25 @@ Item {
       }
     }
   }
-  }
 
-  // Vertical layout for left/right bars (isolated inside a compact clipped viewport)
-  Item {
-    id: pillVerticalContainer
+  // Vertical layout for left/right bars
+  Column {
+    id: pillColumn
+    spacing: spacingBetweenPills
+    x: 0
+    y: horizontalPadding
     visible: isVertical && !appVisible
-    width: parent.width
-    height: computeMaxHeight()
-    clip: true
-
-    Column {
-      id: pillColumn
-      spacing: spacingBetweenPills
-      x: 0
-      y: targetPillColumnY
-      scale: pillVerticalContainer.visible ? 1.0 : 0.8
-      Behavior on y {
-        NumberAnimation {
-          duration: Style.animationNormal
-          easing.type: Easing.OutCubic
-        }
+    scale: visible ? 1.0 : 0.8
+    Behavior on scale {
+      NumberAnimation {
+        duration: Style.animationFast
+        easing.type: Easing.OutBack
+        easing.overshoot: 1.2
       }
-      Behavior on scale {
-        NumberAnimation {
-          duration: Style.animationFast
-          easing.type: Easing.OutBack
-          easing.overshoot: 1.2
-        }
-      }
+    }
 
-      Repeater {
-        id: workspaceRepeaterVertical
+    Repeater {
+      id: workspaceRepeaterVertical
       model: localWorkspaces
       delegate: WorkspacePill {
         required property var model
@@ -782,7 +681,6 @@ Item {
         getWorkspaceHeight: root.getWorkspaceHeight
       }
     }
-  }
   }
 
   // ========================================
