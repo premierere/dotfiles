@@ -4,3 +4,6 @@
 *.tmp
 .DS_Store
 fish_variables
+__pycache__/
+*.pyc
+

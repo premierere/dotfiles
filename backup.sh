@@ -20,6 +20,8 @@ sync_dir() {
             --exclude "*.log" \
             --exclude ".git" \
             --exclude "fish_variables" \
+            --exclude "__pycache__" \
+            --exclude "*.pyc" \
             "$src/" "$dest/"
     fi
 }
@@ -79,6 +81,8 @@ if [ -d "/etc/xdg/quickshell/noctalia-shell" ]; then
         --exclude ".git" \
         --exclude "*.bak" \
         --exclude "*.bak_*" \
+        --exclude "__pycache__" \
+        --exclude "*.pyc" \
         "/etc/xdg/quickshell/noctalia-shell/" "$DOTFILES_DIR/quickshell/noctalia-shell/"
 fi
 
