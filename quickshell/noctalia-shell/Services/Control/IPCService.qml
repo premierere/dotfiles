@@ -592,6 +592,23 @@ Singleton {
   }
 
   IpcHandler {
+    target: "tray"
+    function toggle() {
+      root.screenDetector.withCurrentScreen(screen => {
+        var panel = PanelService.getPanel("trayDrawerPanel", screen);
+        var widget = BarService.lookupWidget("Tray", screen.name);
+        if (widget) {
+          panel.widgetSection = widget.section;
+          panel.widgetIndex = widget.sectionWidgetIndex;
+          panel?.toggle(widget);
+        } else {
+          panel?.toggle();
+        }
+      });
+    }
+  }
+
+  IpcHandler {
     target: "dock"
     function toggle() {
       Settings.data.dock.enabled = !Settings.data.dock.enabled;

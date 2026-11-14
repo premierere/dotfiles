@@ -10,6 +10,11 @@ text/plain=nvim.desktop
 x-scheme-handler/ton=io.github.kukuruzka165.materialgram.desktop
 x-scheme-handler/termius=termius.desktop
 x-scheme-handler/ssh=termius.desktop
+x-scheme-handler/pttp=CiscoPacketTracerPtsa-9.0.1.desktop
+application/x-pka=CiscoPacketTracer-9.0.1.desktop
+application/x-pkt=CiscoPacketTracer-9.0.1.desktop
+application/x-pkz=CiscoPacketTracer-9.0.1.desktop
+application/x-pksz=CiscoPacketTracer-9.0.1.desktop
 
 [Added Associations]
 x-scheme-handler/ton=io.github.kukuruzka165.materialgram.desktop;

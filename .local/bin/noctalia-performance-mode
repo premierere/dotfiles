@@ -84,18 +84,46 @@ set_dgpu() {
   fi
 }
 
+# Quản lý GameMode theo trạng thái Performance Mode
+GAMEMODE_PID_FILE="/tmp/noctalia_gamemode.pid"
+
+set_gamemode() {
+  command -v gamemoded >/dev/null 2>&1 || return 0
+
+  if [ "$1" = "on" ]; then
+    if [ -f "$GAMEMODE_PID_FILE" ] && kill -0 "$(cat "$GAMEMODE_PID_FILE" 2>/dev/null)" 2>/dev/null; then
+      echo "noctalia-performance: GameMode đã đang hoạt động"
+    else
+      gamemoded -r >/dev/null 2>&1 &
+      echo $! > "$GAMEMODE_PID_FILE"
+      echo "noctalia-performance: GameMode đã bật (PID $(cat "$GAMEMODE_PID_FILE"))"
+    fi
+  else
+    if [ -f "$GAMEMODE_PID_FILE" ]; then
+      gpid="$(cat "$GAMEMODE_PID_FILE" 2>/dev/null)"
+      if [ -n "$gpid" ] && kill -0 "$gpid" 2>/dev/null; then
+        kill "$gpid" 2>/dev/null || true
+      fi
+      rm -f "$GAMEMODE_PID_FILE"
+    fi
+    echo "noctalia-performance: GameMode đã tắt"
+  fi
+}
+
 case "$action" in
   on)
     powerprofilesctl set performance || true
     set_fan 0
     set_igpu performance
     set_dgpu performance
+    set_gamemode on
     ;;
   off)
     powerprofilesctl set balanced || true
     set_fan 2
     set_igpu auto
     set_dgpu auto
+    set_gamemode off
     ;;
   *)
     echo "usage: $0 on|off" >&2
