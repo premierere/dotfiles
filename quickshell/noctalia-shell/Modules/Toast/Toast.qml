@@ -392,6 +392,28 @@ Item {
     progressAnimation.restart();
   }
 
+  function updateContent(msgTitle, msgDescription, msgIcon, msgType, msgDuration, msgActionLabel, msgActionCallback) {
+    title = msgTitle;
+    description = msgDescription || "";
+    icon = msgIcon || "";
+    type = msgType || "notice";
+    actionLabel = msgActionLabel || "";
+    actionCallback = msgActionCallback || null;
+
+    if (msgDuration > 0) {
+      progressAnimation.stop();
+      duration = msgDuration;
+      progress = 1.0;
+      progressAnimation.duration = duration;
+      progressAnimation.from = 1.0;
+      progressAnimation.to = 0.0;
+      progressAnimation.restart();
+      if (isHovered) {
+        progressAnimation.pause();
+      }
+    }
+  }
+
   function hide() {
     progressAnimation.stop();
     isSwiping = false;

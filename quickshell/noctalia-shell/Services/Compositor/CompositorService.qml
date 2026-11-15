@@ -537,6 +537,17 @@ Singleton {
                                     });
   }
 
+  function rebootToBootLoaderEntry(entryId) {
+    if (!entryId || entryId.trim() === "")
+      return;
+
+    const cleanId = entryId.trim();
+    Logger.i("Compositor", "Reboot to bootloader entry requested:", cleanId);
+    HooksService.executeSessionHook("rebootToBootLoaderEntry", () => {
+                                      Quickshell.execDetached(["systemctl", "reboot", "--boot-loader-entry=" + cleanId]);
+                                    });
+  }
+
   function turnOffMonitors() {
     Logger.i("Compositor", "Turn off monitors requested");
     if (backend && backend.turnOffMonitors) {

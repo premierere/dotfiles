@@ -1,7 +1,7 @@
 #!/bin/sh
 # Noctalia Performance Mode hooks
 #   on  -> quạt hết công suất + power profile "performance"
-#          + iGPU Intel ở xung max + GPU NVIDIA khóa xung max
+#          + độ sáng 100% + iGPU Intel ở xung max + GPU NVIDIA khóa xung max
 #   off -> quạt tự động + power profile "balanced"
 #          + iGPU/NVIDIA trở về tự động
 #
@@ -94,7 +94,7 @@ set_gamemode() {
     if [ -f "$GAMEMODE_PID_FILE" ] && kill -0 "$(cat "$GAMEMODE_PID_FILE" 2>/dev/null)" 2>/dev/null; then
       echo "noctalia-performance: GameMode đã đang hoạt động"
     else
-      gamemoded -r >/dev/null 2>&1 &
+      gamemoded -r </dev/null >/dev/null 2>&1 200>&- &
       echo $! > "$GAMEMODE_PID_FILE"
       echo "noctalia-performance: GameMode đã bật (PID $(cat "$GAMEMODE_PID_FILE"))"
     fi
@@ -110,16 +110,65 @@ set_gamemode() {
   fi
 }
 
+set_brightness_max() {
+  command -v brightnessctl >/dev/null 2>&1 || return 0
+  info="$(brightnessctl --class=backlight -m 2>/dev/null | head -n1)"
+  [ -n "$info" ] || return 0
+  cur="$(printf '%s\n' "$info" | cut -d, -f3)"
+  max="$(printf '%s\n' "$info" | cut -d, -f5)"
+  if [ -z "$cur" ] || [ -z "$max" ] || [ "$max" -le 0 ] 2>/dev/null; then
+    brightnessctl --class=backlight -q set 100% >/dev/null 2>&1 || true
+    echo "noctalia-performance: brightness=100%"
+    return 0
+  fi
+  if [ "$cur" -lt "$max" ] 2>/dev/null; then
+    for target in $(awk -v cur="$cur" -v max="$max" 'BEGIN {
+      steps = 60;
+      for (i = 1; i <= steps; i++) {
+        t = i / steps;
+        eased = t * t * (3 - 2 * t);
+        val = int(cur + (max - cur) * eased + 0.5);
+        if (i == steps || val > max) val = max;
+        if (val < cur) val = cur;
+        print val;
+      }
+    }'); do
+      brightnessctl --class=backlight -q set "$target" >/dev/null 2>&1 || true
+      sleep 0.03
+    done
+    echo "noctalia-performance: brightness=100%"
+  fi
+}
+
+LOCK_FILE="/run/user/$(id -u)/noctalia-power-mode.lock"
+exec 200>"$LOCK_FILE"
+flock -x 200
+
 case "$action" in
   on)
-    powerprofilesctl set performance || true
+    # Clear any stale power-saving marker/clocks if transitioning directly to performance
+    rm -f "/run/user/$(id -u)/noctalia-power-saving.active" "/run/user/$(id -u)/noctalia-power-saving.state"
     set_fan 0
     set_igpu performance
     set_dgpu performance
     set_gamemode on
+    if [ -z "${NOCTALIA_POWER_PROFILE:-}" ]; then
+      current_pp="$(powerprofilesctl get 2>/dev/null || true)"
+      if [ "$current_pp" != "performance" ]; then
+        powerprofilesctl set performance || true
+      fi
+      # Noctalia BrightnessService handles the gradual ramp when triggered via HooksService
+      set_brightness_max
+    fi
     ;;
   off)
-    powerprofilesctl set balanced || true
+    # Only reset power-profiles-daemon to balanced when invoked standalone outside Noctalia
+    if [ -z "${NOCTALIA_POWER_PROFILE:-}" ]; then
+      current_pp="$(powerprofilesctl get 2>/dev/null || true)"
+      if [ "$current_pp" = "performance" ]; then
+        powerprofilesctl set balanced || true
+      fi
+    fi
     set_fan 2
     set_igpu auto
     set_dgpu auto

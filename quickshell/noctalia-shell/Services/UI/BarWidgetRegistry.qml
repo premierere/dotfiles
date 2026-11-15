@@ -32,6 +32,7 @@ Singleton {
                            "NoctaliaPerformance": noctaliaPerformanceComponent,
                            "NotificationHistory": notificationHistoryComponent,
                            "PowerProfile": powerProfileComponent,
+                           "PowerSaving": powerSavingComponent,
                            "SessionMenu": sessionMenuComponent,
                            "Settings": settingsComponent,
                            "Spacer": spacerComponent,
@@ -65,6 +66,7 @@ Singleton {
                                      "NoctaliaPerformance": "WidgetSettings/NoctaliaPerformanceSettings.qml",
                                      "NotificationHistory": "WidgetSettings/NotificationHistorySettings.qml",
                                      "PowerProfile": "WidgetSettings/PowerProfileSettings.qml",
+                                     "PowerSaving": "WidgetSettings/PowerSavingSettings.qml",
                                      "SessionMenu": "WidgetSettings/SessionMenuSettings.qml",
                                      "Settings": "WidgetSettings/SettingsSettings.qml",
                                      "Spacer": "WidgetSettings/SpacerSettings.qml",
@@ -97,7 +99,7 @@ Singleton {
                                     "displayMode": "graphic-clean",
                                     "deviceNativePath": "__default__",
                                     "showPowerProfiles": false,
-                                    "showNoctaliaPerformance": false,
+                                    "showPowerSaving": true,
                                     "hideIfNotDetected": true,
                                     "hideIfIdle": false
                                   },
@@ -294,6 +296,9 @@ Singleton {
                                   "PowerProfile": {
                                     "iconColor": "none"
                                   },
+                                  "PowerSaving": {
+                                    "iconColor": "none"
+                                  },
                                   "Workspace": {
                                     "labelMode": "index",
                                     "followFocusedScreen": false,
@@ -379,6 +384,9 @@ Singleton {
   }
   property Component powerProfileComponent: Component {
     PowerProfile {}
+  }
+  property Component powerSavingComponent: Component {
+    PowerSaving {}
   }
   property Component sessionMenuComponent: Component {
     SessionMenu {}

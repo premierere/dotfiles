@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import Quickshell
 import qs.Commons
 import qs.Services.Hardware
+import qs.Services.Power
 import qs.Widgets
 
 // Brightness control card for the ControlCenter
@@ -107,9 +108,9 @@ NBox {
         }
 
         NText {
-          text: brightnessMonitor ? Math.round(localBrightness * 100) + "%" : "N/A"
+          text: brightnessMonitor ? (PowerProfileService.powerSavingMode ? `${Math.round(localBrightness * 100)}% (≤${Settings.data.powerSaving.maxBrightnessPercent}%)` : `${Math.round(localBrightness * 100)}%`) : "N/A"
           pointSize: Style.fontSizeXS
-          color: Color.mOnSurfaceVariant
+          color: PowerProfileService.powerSavingMode ? Color.mPrimary : Color.mOnSurfaceVariant
           opacity: brightnessMonitor && brightnessMonitor.brightnessControlAvailable ? 1.0 : 0.5
         }
       }
@@ -124,11 +125,11 @@ NBox {
         stepSize: 0.01
         heightRatio: 0.5
         onMoved: {
-          localBrightness = value;
+          localBrightness = Math.min(BrightnessService.maxAllowedBrightness, value);
           debounceTimer.restart();
         }
         onPressedChanged: localBrightnessChanging = pressed
-        tooltipText: `${Math.round(localBrightness * 100)}%`
+        tooltipText: PowerProfileService.powerSavingMode ? `${Math.round(localBrightness * 100)}% (≤${Settings.data.powerSaving.maxBrightnessPercent}%)` : `${Math.round(localBrightness * 100)}%`
         tooltipDirection: "bottom"
 
         // MouseArea to handle wheel events when hovering over the slider
@@ -143,7 +144,7 @@ NBox {
                        const delta = wheel.angleDelta.y || wheel.angleDelta.x;
                        const step = Settings.data.brightness.brightnessStep / 100.0; // Convert percentage to 0-1 range
                        const increment = delta > 0 ? step : -step;
-                       const newValue = Math.max(0, Math.min(1, localBrightness + increment));
+                       const newValue = Math.max(0, Math.min(BrightnessService.maxAllowedBrightness, localBrightness + increment));
                        localBrightness = newValue;
                        debounceTimer.restart();
                      }

@@ -83,11 +83,12 @@ Singleton {
   readonly property real shadowVerticalOffset: Settings.data.general.shadowOffsetY
 
   // Animation duration (ms)
-  readonly property int animationFaster: Settings.data.general.animationDisabled ? 0 : Math.round(75 / Settings.data.general.animationSpeed)
-  readonly property int animationFast: Settings.data.general.animationDisabled ? 0 : Math.round(150 / Settings.data.general.animationSpeed)
-  readonly property int animationNormal: Settings.data.general.animationDisabled ? 0 : Math.round(300 / Settings.data.general.animationSpeed)
-  readonly property int animationSlow: Settings.data.general.animationDisabled ? 0 : Math.round(450 / Settings.data.general.animationSpeed)
-  readonly property int animationSlowest: Settings.data.general.animationDisabled ? 0 : Math.round(750 / Settings.data.general.animationSpeed)
+  readonly property bool reducedAnimations: Settings.data.general.animationDisabled || (PowerProfileService.powerSavingMode && Settings.data.powerSaving.reduceVisualEffects)
+  readonly property int animationFaster: reducedAnimations ? 0 : Math.round(75 / Settings.data.general.animationSpeed)
+  readonly property int animationFast: reducedAnimations ? 0 : Math.round(150 / Settings.data.general.animationSpeed)
+  readonly property int animationNormal: reducedAnimations ? 0 : Math.round(300 / Settings.data.general.animationSpeed)
+  readonly property int animationSlow: reducedAnimations ? 0 : Math.round(450 / Settings.data.general.animationSpeed)
+  readonly property int animationSlowest: reducedAnimations ? 0 : Math.round(750 / Settings.data.general.animationSpeed)
 
   // Delays
   readonly property int tooltipDelay: 300

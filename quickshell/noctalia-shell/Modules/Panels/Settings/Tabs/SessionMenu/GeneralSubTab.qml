@@ -98,6 +98,15 @@ ColumnLayout {
 
   NToggle {
     Layout.fillWidth: true
+    label: I18n.tr("panels.session-menu.show-boot-entries-label")
+    description: I18n.tr("panels.session-menu.show-boot-entries-description")
+    checked: Settings.data.sessionMenu.showBootEntries
+    onToggled: checked => Settings.data.sessionMenu.showBootEntries = checked
+    defaultValue: Settings.getDefaultValue("sessionMenu.showBootEntries")
+  }
+
+  NToggle {
+    Layout.fillWidth: true
     label: I18n.tr("panels.session-menu.enable-countdown-label")
     description: I18n.tr("panels.session-menu.enable-countdown-description")
     checked: Settings.data.sessionMenu.enableCountdown

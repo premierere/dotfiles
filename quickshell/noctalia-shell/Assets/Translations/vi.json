@@ -6,11 +6,13 @@
     "cycle-visualizer": "Chuyển đổi visualizer cho âm thanh",
     "disable-bluetooth": "Tắt Bluetooth",
     "disable-dnd": "Tắt chế độ không làm phiền",
+    "disable-power-saving": "Tắt chế độ tiết kiệm điện",
     "disable-wifi": "Tắt Wi-Fi",
     "disconnect-vpn": "Ngắt kết nối {name}",
     "dock-settings": "Cài đặt Dock",
     "enable-bluetooth": "Bật Bluetooth",
     "enable-dnd": "Bật Không làm phiền",
+    "enable-power-saving": "Bật chế độ tiết kiệm điện",
     "enable-wifi": "Bật Wi-Fi",
     "launcher-settings": "Cài đặt Trình khởi chạy",
     "lower-to-bottom": "Chuyển xuống dưới cùng",
@@ -66,7 +68,9 @@
       "show-noctalia-performance-description": "Hiển thị nút chuyển đổi sang chế độ hiệu năng của Noctalia bên trong bảng điều khiển pin.<br>Tắt đổ bóng và hoạt ảnh trong Noctalia để giảm mức sử dụng tài nguyên.",
       "show-noctalia-performance-label": "Hiển thị công tắc hiệu năng của Noctalia",
       "show-power-profile-description": "Hiển thị lựa chọn cấu hình nguồn bên trong bảng điều khiển pin.",
-      "show-power-profile-label": "Hiển thị điều khiển hồ sơ năng lượng"
+      "show-power-profile-label": "Hiển thị điều khiển hồ sơ năng lượng",
+      "show-power-saving-description": "Hiển thị công tắc chế độ tiết kiệm điện bên trong bảng điều khiển pin.<br>Khóa xung thấp, giới hạn độ sáng tối đa 50% và áp dụng tần số quét đã cấu hình.",
+      "show-power-saving-label": "Hiển thị công tắc tiết kiệm điện"
     },
     "brightness": {
       "apply-all-description": "Thay đổi độ sáng cho mọi màn hình khi cuộn chuột.",
@@ -352,6 +356,8 @@
     "no-battery-detected": "Không phát hiện thấy pin",
     "plugged-in": "Đã cắm sạc",
     "power-profile": "Chế độ năng lượng",
+    "power-saving-mode": "Chế độ tiết kiệm điện",
+    "power-saving-summary": "Khóa xung thấp · Độ sáng ≤ {brightness}% · {hz}Hz",
     "time-left": "Thời gian còn lại: {time}",
     "time-until-full": "Thời gian sạc đầy: {time}"
   },
@@ -407,6 +413,7 @@
     "available": "Khả dụng",
     "back": "Quay lại",
     "battery": "Pin",
+    "balanced": "Cân bằng",
     "behavior": "Hành vi",
     "bluetooth": "Bluetooth",
     "brightness": "Độ sáng",
@@ -506,6 +513,8 @@
     "password": "Mật khẩu",
     "pause": "Tạm dừng",
     "performance": "Hiệu năng",
+    "power-saver": "Tiết kiệm pin",
+    "power-saving": "Tiết kiệm điện",
     "pin": "Ghim",
     "play": "Phát",
     "polling": "Thăm dò",
@@ -1270,6 +1279,12 @@
       "performance-mode-enabled-description": "Lệnh sẽ được chạy khi chế độ hiệu năng của Noctalia được bật.",
       "performance-mode-enabled-label": "Chế độ hiệu năng đã bật",
       "performance-mode-enabled-placeholder": "Ví dụ: notify-send \"Performance\" \"Mode enabled\"",
+      "power-saving-mode-disabled-description": "Lệnh sẽ chạy khi chế độ tiết kiệm điện bị tắt.",
+      "power-saving-mode-disabled-label": "Chế độ tiết kiệm điện đã tắt",
+      "power-saving-mode-disabled-placeholder": "Ví dụ: ~/.local/bin/noctalia-power-saving-mode off",
+      "power-saving-mode-enabled-description": "Lệnh sẽ được chạy khi chế độ tiết kiệm điện được bật.",
+      "power-saving-mode-enabled-label": "Chế độ tiết kiệm điện đã bật",
+      "power-saving-mode-enabled-placeholder": "Ví dụ: ~/.local/bin/noctalia-power-saving-mode on",
       "screen-lock-description": "Lệnh được thực thi khi màn hình bị khóa.",
       "screen-lock-label": "Màn hình đã khóa",
       "screen-lock-placeholder": "Ví dụ: notify-send \"Screen\" \"Locked\"",
@@ -1682,13 +1697,31 @@
       "show-header-description": "Hiển thị tiêu đề và nút đóng ở đầu menu phiên.",
       "show-header-label": "Hiển thị tiêu đề",
       "show-keybinds-description": "Hiển thị gợi ý phím tắt trên các tùy chọn phiên làm việc.",
-      "show-keybinds-label": "Hiện phím tắt"
+      "show-keybinds-label": "Hiện phím tắt",
+      "show-boot-entries-description": "Hiển thị các mục bootloader (OS/kernel) để khởi động lại trực tiếp không cần bấm chọn sau khi reboot.",
+      "show-boot-entries-label": "Hiện mục Bootloader"
     },
     "system": {
-      "noctalia-performance-disable-desktop-widgets-description": "Vẫn hiển thị các tiện ích màn hình nền khi chế độ hiệu suất của Noctalia được bật.",
-      "noctalia-performance-disable-desktop-widgets-label": "Bật widget màn hình nền ở chế độ hiệu suất",
-      "noctalia-performance-disable-wallpaper-description": "Giữ hình nền màn hình nền, tổng quan và màn hình khóa hiển thị khi chế độ hiệu suất của Noctalia được bật.",
-      "noctalia-performance-disable-wallpaper-label": "Bật hiển thị hình nền ở chế độ hiệu suất",
+      "noctalia-performance-active-mode-description": "Chọn nhanh chế độ năng lượng và hiệu năng đang dùng (đồng bộ trực tiếp với nút trên thanh bar).",
+      "noctalia-performance-active-mode-label": "Chế độ năng lượng hiện tại",
+      "noctalia-performance-disable-desktop-widgets-description": "Vẫn hiển thị các tiện ích màn hình nền khi chế độ Hiệu năng đang bật.",
+      "noctalia-performance-disable-desktop-widgets-label": "Bật widget màn hình nền ở chế độ hiệu năng",
+      "noctalia-performance-disable-wallpaper-description": "Giữ hình nền màn hình chính, tổng quan và màn hình khóa hiển thị khi chế độ Hiệu năng đang bật.",
+      "noctalia-performance-disable-wallpaper-label": "Bật hiển thị hình nền ở chế độ hiệu năng",
+      "noctalia-performance-hardware-boost-description": "Tự động kích hoạt script tăng tốc phần cứng (quạt tối đa, mở xung CPU/GPU, GameMode) khi chọn cấu hình Hiệu năng.",
+      "noctalia-performance-hardware-boost-label": "Tăng tốc phần cứng khi dùng Hiệu năng",
+      "noctalia-performance-section-description": "Gộp chung chế độ hiệu năng Noctalia và cấu hình nguồn Hiệu năng vào một nơi.",
+      "noctalia-performance-section-label": "Chế độ hiệu năng (Performance)",
+      "power-saving-lock-clocks-description": "Tắt Turbo Boost và khóa xung CPU/GPU ở mức thấp khi bật chế độ tiết kiệm điện.",
+      "power-saving-lock-clocks-label": "Khóa xung CPU & GPU thấp",
+      "power-saving-max-brightness-description": "Mức độ sáng màn hình tối đa cho phép khi đang bật chế độ tiết kiệm điện.",
+      "power-saving-max-brightness-label": "Độ sáng tối đa khi tiết kiệm điện",
+      "power-saving-reduce-effects-description": "Tắt hiệu ứng chuyển động của Noctalia khi chế độ tiết kiệm điện đang bật.",
+      "power-saving-reduce-effects-label": "Giảm hiệu ứng giao diện Noctalia",
+      "power-saving-refresh-rate-description": "Tần số quét màn hình mục tiêu khi bật chế độ tiết kiệm điện.",
+      "power-saving-refresh-rate-label": "Tần số quét khi tiết kiệm điện",
+      "power-saving-section-description": "Khóa xung nhịp thấp, giới hạn độ sáng và giảm tần số quét để kéo dài thời lượng pin.",
+      "power-saving-section-label": "Chế độ tiết kiệm điện (Power Saving)",
       "title": "Hệ thống"
     },
     "system-monitor": {
@@ -1857,7 +1890,10 @@
   },
   "session-menu": {
     "action-in-seconds": "{action} trong {seconds} giây...",
+    "boot-into": "Khởi động lại vào",
     "cancel-timer": "Hủy hẹn giờ",
+    "current-boot-entry": "Hiện tại",
+    "reboot-to-entry": "Khởi động lại vào {entry}",
     "title": "Menu Hệ thống"
   },
   "setup": {
@@ -1988,7 +2024,14 @@
     },
     "power-profile": {
       "changed": "Cấu hình nguồn đã thay đổi",
-      "profile-name": "Cấu hình"
+      "profile-name": "{profile}",
+      "switch-cancelled": "Đã hủy đổi cấu hình nguồn",
+      "switching-countdown": "Chế độ {mode} sẽ bật sau {seconds}s"
+    },
+    "power-saving": {
+      "disabled": "Chế độ tiết kiệm điện đã tắt",
+      "enabled": "Chế độ tiết kiệm điện đã bật",
+      "label": "Tiết kiệm điện"
     },
     "theming-processor-failed": {
       "desc-generic": "Gặp lỗi khi xử lý mẫu",
@@ -2046,6 +2089,7 @@
     "next-month": "Tháng tới",
     "night-light-not-installed": "Ánh sáng đêm (không khả dụng)",
     "noctalia-performance-enabled": "Chế độ hiệu năng Noctalia",
+    "power-saving-enabled": "Chế độ tiết kiệm điện",
     "open-annotation-tool": "Mở bằng công cụ chú thích",
     "open-control-center": "Trung tâm điều khiển",
     "open-notification-history-enable-dnd": "Lịch sử thông báo",

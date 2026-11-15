@@ -19,7 +19,7 @@
       "displayMode": "graphic-clean",
       "deviceNativePath": "__default__",
       "showPowerProfiles": false,
-      "showNoctaliaPerformance": false,
+      "showPowerSaving": true,
       "hideIfNotDetected": true,
       "hideIfIdle": false
     },
@@ -48,6 +48,7 @@
       "customIconPath": "",
       "colorizeDistroLogo": false,
       "colorizeSystemIcon": "none",
+      "colorizeSystemText": "none",
       "enableColorization": false
     },
     "CustomButton": {
@@ -111,6 +112,7 @@
       "icon": "rocket",
       "customIconPath": "",
       "colorizeSystemIcon": "none",
+      "colorizeSystemText": "none",
       "enableColorization": false,
       "iconColor": "none"
     },
@@ -161,6 +163,9 @@
       "showCpuCores": false,
       "showCpuFreq": false,
       "showCpuTemp": true,
+      "showGpuUsage": false,
+      "showPowerUsage": false,
+      "showDiskIo": false,
       "showGpuTemp": false,
       "showLoadAverage": false,
       "showMemoryUsage": true,
@@ -209,6 +214,9 @@
       "iconColor": "none"
     },
     "PowerProfile": {
+      "iconColor": "none"
+    },
+    "PowerSaving": {
       "iconColor": "none"
     },
     "Workspace": {

@@ -165,7 +165,7 @@
                 },
                 {
                     "iconColor": "none",
-                    "id": "NoctaliaPerformance"
+                    "id": "PowerProfile"
                 },
                 {
                     "displayMode": "alwaysShow",
@@ -185,8 +185,8 @@
                     "hideIfIdle": false,
                     "hideIfNotDetected": true,
                     "id": "Battery",
-                    "showNoctaliaPerformance": false,
-                    "showPowerProfiles": false
+                    "showPowerProfiles": true,
+                    "showPowerSaving": true
                 },
                 {
                     "displayMode": "alwaysShow",
@@ -425,10 +425,12 @@
         "enabled": true,
         "performanceModeDisabled": "/home/premierere/.local/bin/noctalia-performance-mode off",
         "performanceModeEnabled": "/home/premierere/.local/bin/noctalia-performance-mode on",
+        "powerSavingModeDisabled": "/home/premierere/.local/bin/noctalia-power-saving-mode off",
+        "powerSavingModeEnabled": "/home/premierere/.local/bin/noctalia-power-saving-mode on",
         "screenLock": "",
         "screenUnlock": "",
         "session": "",
-        "startup": "/home/premierere/.local/bin/noctalia-performance-mode off",
+        "startup": "/home/premierere/.local/bin/noctalia-performance-mode off; /home/premierere/.local/bin/noctalia-power-saving-mode off",
         "wallpaperChange": ""
     },
     "idle": {
@@ -451,7 +453,7 @@
         "firstDayOfWeek": -1,
         "hideWeatherCityName": false,
         "hideWeatherTimezone": false,
-        "name": "Hanoi",
+        "name": "Ho Chi Minh City",
         "showCalendarEvents": true,
         "showCalendarWeather": true,
         "showWeekNumberInCalendar": false,
@@ -462,7 +464,7 @@
         "weatherTaliaMascotAlways": false
     },
     "network": {
-        "bluetoothAutoConnect": false,
+        "bluetoothAutoConnect": true,
         "bluetoothDetailsViewMode": "grid",
         "bluetoothHideUnnamedDevices": false,
         "bluetoothRssiPollIntervalMs": 60000,
@@ -482,7 +484,8 @@
     },
     "noctaliaPerformance": {
         "disableDesktopWidgets": false,
-        "disableWallpaper": false
+        "disableWallpaper": false,
+        "hardwareBoost": true
     },
     "notifications": {
         "backgroundOpacity": 0.4,
@@ -533,6 +536,12 @@
     "plugins": {
         "autoUpdate": false,
         "notifyUpdates": true
+    },
+    "powerSaving": {
+        "lockLowClocks": true,
+        "maxBrightnessPercent": 50,
+        "reduceVisualEffects": true,
+        "targetRefreshRate": 144
     },
     "sessionMenu": {
         "countdownDuration": 10000,
@@ -598,6 +607,7 @@
                 "keybind": ""
             }
         ],
+        "showBootEntries": true,
         "showHeader": true,
         "showKeybinds": true
     },

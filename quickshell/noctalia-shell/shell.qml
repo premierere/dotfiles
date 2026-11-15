@@ -111,6 +111,7 @@ ShellRoot {
           IdleService.init();
           PowerProfileService.init();
           HostService.init();
+          BootLoaderService.init();
           NotificationRulesService.init();
           GitHubService.init();
           SupporterService.init();

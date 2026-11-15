@@ -570,8 +570,17 @@ Singleton {
 
     // performance
     property JsonObject noctaliaPerformance: JsonObject {
+      property bool hardwareBoost: true
       property bool disableWallpaper: true
       property bool disableDesktopWidgets: true
+    }
+
+    // power saving
+    property JsonObject powerSaving: JsonObject {
+      property int maxBrightnessPercent: 50
+      property int targetRefreshRate: 144
+      property bool lockLowClocks: true
+      property bool reduceVisualEffects: true
     }
 
     // dock
@@ -626,6 +635,7 @@ Singleton {
       property string position: "center"
       property bool showHeader: true
       property bool showKeybinds: true
+      property bool showBootEntries: true
       property bool largeButtonsStyle: true
       property string largeButtonsLayout: "single-row"
       property list<var> powerOptions: [
@@ -772,6 +782,8 @@ Singleton {
       property string screenUnlock: ""
       property string performanceModeEnabled: ""
       property string performanceModeDisabled: ""
+      property string powerSavingModeEnabled: ""
+      property string powerSavingModeDisabled: ""
       property string startup: ""
       property string session: ""
       property string colorGeneration: ""

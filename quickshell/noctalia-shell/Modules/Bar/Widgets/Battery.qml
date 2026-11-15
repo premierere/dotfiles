@@ -7,6 +7,7 @@ import qs.Commons
 import qs.Modules.Bar.Extras
 import qs.Services.Hardware
 import qs.Services.Networking
+import qs.Services.Power
 import qs.Services.UI
 import qs.Widgets
 
@@ -94,6 +95,9 @@ Item {
       if (healthDevice && healthDevice.healthSupported) {
         rows.push([I18n.tr("battery.battery-health"), `${Math.round(healthDevice.healthPercentage)}%`]);
       }
+      if (PowerProfileService.powerSavingMode) {
+        rows.push([I18n.tr("battery.power-saving-mode"), I18n.tr("common.enabled")]);
+      }
     } else if (selectedDevice) {
       // External / Peripheral Device (Phone, Keyboard, Mouse, Gamepad, Headphone etc.)
       let name = BatteryService.getDeviceName(selectedDevice);
@@ -130,6 +134,11 @@ Item {
 
     model: [
       {
+        "label": PowerProfileService.powerSavingMode ? I18n.tr("actions.disable-power-saving") : I18n.tr("actions.enable-power-saving"),
+        "action": "toggle-power-saving",
+        "icon": "battery-eco"
+      },
+      {
         "label": I18n.tr("actions.widget-settings"),
         "action": "widget-settings",
         "icon": "settings"
@@ -140,7 +149,9 @@ Item {
                    contextMenu.close();
                    PanelService.closeContextMenu(screen);
 
-                   if (action === "widget-settings") {
+                   if (action === "toggle-power-saving") {
+                     PowerProfileService.togglePowerSaving();
+                   } else if (action === "widget-settings") {
                      BarService.openWidgetSettings(screen, section, sectionWidgetIndex, widgetId, widgetSettings);
                    }
                  }
@@ -231,14 +242,14 @@ Item {
     visible: !root.useGraphicMode
     screen: root.screen
     oppositeDirection: BarService.getPillDirection(root)
-    icon: BatteryService.getIcon(root.percent, root.isCharging, root.isPluggedIn, root.isReady)
+    icon: (PowerProfileService.powerSavingMode && !root.isCharging && !root.isPluggedIn) ? "battery-eco" : BatteryService.getIcon(root.percent, root.isCharging, root.isPluggedIn, root.isReady)
     text: root.isReady ? root.percent : "-"
     suffix: "%"
     autoHide: false
     forceOpen: root.isReady && root.displayMode === "icon-always"
     forceClose: root.displayMode === "icon-only" || !root.isReady
     customBackgroundColor: "transparent"
-    customTextIconColor: (root.isCharging || root.isPluggedIn) ? Color.mPrimary : ((root.isLowBattery || root.isCriticalBattery) ? Color.mError : Color.mOnSurface)
+    customTextIconColor: (root.isCharging || root.isPluggedIn || PowerProfileService.powerSavingMode) ? Color.mPrimary : ((root.isLowBattery || root.isCriticalBattery) ? Color.mError : Color.mOnSurface)
     tooltipText: !getBatteryPanel()?.isPanelOpen ? root.tooltipContent : ""
     onClicked: toggleBatteryPanel()
     onRightClicked: PanelService.showContextMenu(contextMenu, pill, screen)
@@ -251,7 +262,7 @@ Item {
     if (panel) {
       panel.panelID = {
         showPowerProfiles: widgetSettings.showPowerProfiles !== undefined ? widgetSettings.showPowerProfiles : widgetMetadata.showPowerProfiles,
-        showNoctaliaPerformance: widgetSettings.showNoctaliaPerformance !== undefined ? widgetSettings.showNoctaliaPerformance : widgetMetadata.showNoctaliaPerformance
+        showPowerSaving: widgetSettings.showPowerSaving !== undefined ? widgetSettings.showPowerSaving : (widgetMetadata.showPowerSaving !== undefined ? widgetMetadata.showPowerSaving : true)
       };
     }
     return panel;

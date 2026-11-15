@@ -10,11 +10,17 @@ Singleton {
   // actionLabel: optional label for clickable action link
   // actionCallback: optional function to call when action is clicked
   signal notify(string title, string description, string icon, string type, int duration, string actionLabel, var actionCallback)
+  signal updateCurrent(string title, string description, string icon, string type, int duration, string actionLabel, var actionCallback, bool reopenIfHidden)
   signal dismiss
 
   // Convenience methods
   function showNotice(title, description = "", icon = "", duration = 3000, actionLabel = "", actionCallback = null) {
     notify(title, description, icon, "notice", duration, actionLabel, actionCallback);
+  }
+
+  // Updates an active toast in-place without closing/reopening its window
+  function updateNotice(title, description = "", icon = "", duration = -1, actionLabel = "", actionCallback = null, reopenIfHidden = false) {
+    updateCurrent(title, description, icon, "notice", duration, actionLabel, actionCallback, reopenIfHidden);
   }
 
   function showWarning(title, description = "", duration = 4000, actionLabel = "", actionCallback = null) {

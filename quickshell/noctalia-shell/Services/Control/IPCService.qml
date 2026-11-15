@@ -759,17 +759,7 @@ Singleton {
     }
 
     function set(mode: string) {
-      switch (mode) {
-      case "performance":
-        PowerProfileService.setProfile(2);
-        break;
-      case "balanced":
-        PowerProfileService.setProfile(1);
-        break;
-      case "powersaver":
-        PowerProfileService.setProfile(0);
-        break;
-      }
+      PowerProfileService.setMode(mode);
     }
 
     function toggleNoctaliaPerformance() {
@@ -782,6 +772,18 @@ Singleton {
 
     function disableNoctaliaPerformance() {
       PowerProfileService.setNoctaliaPerformance(false);
+    }
+
+    function togglePowerSaving() {
+      PowerProfileService.togglePowerSaving();
+    }
+
+    function enablePowerSaving() {
+      PowerProfileService.setPowerSaving(true);
+    }
+
+    function disablePowerSaving() {
+      PowerProfileService.setPowerSaving(false);
     }
   }
 

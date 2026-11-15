@@ -1,0 +1,368 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ACTION="${1:-status}"
+UID_NUM="$(id -u)"
+RUNTIME_DIR="/run/user/${UID_NUM}"
+mkdir -p "$RUNTIME_DIR"
+
+LOCK_FILE="${RUNTIME_DIR}/noctalia-power-mode.lock"
+STATE_FILE="${RUNTIME_DIR}/noctalia-power-saving.state"
+ACTIVE_FILE="${RUNTIME_DIR}/noctalia-power-saving.active"
+SETTINGS_FILE="${HOME}/.config/noctalia/settings.json"
+
+exec 200>"$LOCK_FILE"
+flock -x 200
+
+read_config() {
+    python3 - "$SETTINGS_FILE" <<'PY' 2>/dev/null || echo "50 144 true 1200000"
+import json, sys
+max_b, hz, lock_clocks, cpu_cap = 50, 144, True, 1200000
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as f:
+        data = json.load(f)
+    ps = data.get("powerSaving", {})
+    max_b = int(ps.get("maxBrightnessPercent", 50))
+    hz = int(ps.get("targetRefreshRate", 144))
+    lock_clocks = bool(ps.get("lockLowClocks", True))
+except Exception:
+    pass
+print(f"{max(5, min(100, max_b))} {hz} {'true' if lock_clocks else 'false'} {cpu_cap}")
+PY
+}
+
+read -r MAX_BRIGHTNESS_PCT TARGET_HZ LOCK_LOW_CLOCKS LOW_CPU_CAP_KHZ < <(read_config)
+
+SYSFS_OPS=""
+
+write_sys() {
+    local path="$1"
+    local val="$2"
+    [ -e "$path" ] || return 0
+    if [ -w "$path" ]; then
+        printf '%s\n' "$val" > "$path" 2>/dev/null && return 0
+    fi
+    SYSFS_OPS="${SYSFS_OPS}${path}"$'\t'"${val}"$'\n'
+}
+
+flush_sys() {
+    [ -z "$SYSFS_OPS" ] && return 0
+    printf '%s' "$SYSFS_OPS" | sudo -n python3 -c '
+import sys
+for line in sys.stdin:
+    line = line.rstrip("\n")
+    if "\t" not in line:
+        continue
+    path, val = line.split("\t", 1)
+    try:
+        with open(path, "w") as f:
+            f.write(val + "\n")
+    except Exception:
+        pass
+' 2>/dev/null || true
+    SYSFS_OPS=""
+}
+
+read_sys() {
+    local path="$1"
+    [ -r "$path" ] && tr -d '\n' < "$path" 2>/dev/null || true
+}
+
+get_niri_display_info() {
+    if [ -z "${NIRI_SOCKET:-}" ]; then
+        NIRI_SOCKET="$(ls -1t "${RUNTIME_DIR}"/niri.*.sock 2>/dev/null | head -n1 || true)"
+        export NIRI_SOCKET
+    fi
+    niri msg --json outputs 2>/dev/null | python3 -c '
+import json, sys
+target_hz = int(sys.argv[1]) * 1000
+outputs = json.load(sys.stdin)
+for name, info in outputs.items():
+    modes = info.get("modes") or []
+    cur_idx = info.get("current_mode")
+    if cur_idx is None or cur_idx >= len(modes):
+        continue
+    cur = modes[cur_idx]
+    w, h, cur_rr = cur["width"], cur["height"], cur["refresh_rate"]
+    cur_str = f"{w}x{h}@{cur_rr / 1000.0:.3f}"
+    same_res = [m for m in modes if m["width"] == w and m["height"] == h]
+    if not same_res:
+        continue
+    low_candidates = [m for m in same_res if m["refresh_rate"] <= target_hz + 2000]
+    chosen = min(low_candidates or same_res, key=lambda m: abs(m["refresh_rate"] - target_hz))
+    low_rr = chosen["refresh_rate"] / 1000.0
+    pref = next((m for m in same_res if m.get("is_preferred")), same_res[0])
+    pref_rr = pref["refresh_rate"] / 1000.0
+    print(f"{name}|{cur_str}|{w}x{h}@{low_rr:.3f}|{w}x{h}@{pref_rr:.3f}")
+' "$TARGET_HZ" 2>/dev/null || true
+}
+
+apply_i915_card() {
+    local mode="$1"
+    local card="/sys/class/drm/card1"
+    [ -d "$card" ] || return 0
+    local rpn rp1 rp0
+    rpn="$(read_sys "${card}/gt_RPn_freq_mhz")"
+    rp1="$(read_sys "${card}/gt_RP1_freq_mhz")"
+    rp0="$(read_sys "${card}/gt_RP0_freq_mhz")"
+    if [ "$mode" = "eco" ]; then
+        local cap="${rp1:-300}"
+        [ -n "${rpn:-}" ] && write_sys "${card}/gt_min_freq_mhz" "$rpn"
+        [ -n "$cap" ] && write_sys "${card}/gt_max_freq_mhz" "$cap"
+        [ -n "$cap" ] && write_sys "${card}/gt_boost_freq_mhz" "$cap"
+        write_sys "${card}/gt/gt0/slpc_power_profile" "power_saving"
+    else
+        local slpc_prev="${PREV_SLPC_PROFILE:-base}"
+        local max_restore="${PREV_IGPU_MAX:-${rp0:-1400}}"
+        local boost_restore="${PREV_IGPU_BOOST:-${rp0:-1400}}"
+        local min_restore="${PREV_IGPU_MIN:-${rpn:-100}}"
+        write_sys "${card}/gt/gt0/slpc_power_profile" "$slpc_prev"
+        write_sys "${card}/gt_max_freq_mhz" "$max_restore"
+        write_sys "${card}/gt_boost_freq_mhz" "$boost_restore"
+        write_sys "${card}/gt_min_freq_mhz" "$min_restore"
+    fi
+}
+
+enable_eco() {
+    # Save baseline state only once per eco session
+    if [ ! -f "$STATE_FILE" ]; then
+        local cur_pp cur_plat cur_turbo cur_hwp cur_max_pct
+        cur_pp="$(powerprofilesctl get 2>/dev/null || echo balanced)"
+        [ "$cur_pp" = "performance" ] && cur_pp="balanced"
+        cur_plat="$(read_sys /sys/firmware/acpi/platform_profile)"
+        [ "$cur_plat" = "performance" ] && cur_plat="balanced"
+        cur_turbo="$(read_sys /sys/devices/system/cpu/intel_pstate/no_turbo)"
+        cur_hwp="$(read_sys /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost)"
+        cur_max_pct="$(read_sys /sys/devices/system/cpu/intel_pstate/max_perf_pct)"
+
+        local igpu_min igpu_max igpu_boost slpc_raw slpc_cur
+        igpu_min="$(read_sys /sys/class/drm/card1/gt_min_freq_mhz)"
+        igpu_max="$(read_sys /sys/class/drm/card1/gt_max_freq_mhz)"
+        igpu_boost="$(read_sys /sys/class/drm/card1/gt_boost_freq_mhz)"
+        slpc_raw="$(read_sys /sys/class/drm/card1/gt/gt0/slpc_power_profile)"
+        slpc_cur="base"
+        [[ "$slpc_raw" == *"[power_saving]"* ]] && slpc_cur="power_saving"
+
+        local audio_ps laptop_m dirty_wb
+        audio_ps="$(read_sys /sys/module/snd_hda_intel/parameters/power_save)"
+        laptop_m="$(read_sys /proc/sys/vm/laptop_mode)"
+        dirty_wb="$(read_sys /proc/sys/vm/dirty_writeback_centisecs)"
+
+        local disp_saved=""
+        while IFS='|' read -r out cur_mode _ _; do
+            [ -n "$out" ] && disp_saved="${disp_saved}${out}=${cur_mode};"
+        done < <(get_niri_display_info)
+
+        cat > "$STATE_FILE" <<EOF
+PREV_POWER_PROFILE='${cur_pp:-balanced}'
+PREV_PLATFORM_PROFILE='${cur_plat:-balanced}'
+PREV_NO_TURBO='${cur_turbo:-0}'
+PREV_HWP_DYN_BOOST='${cur_hwp:-1}'
+PREV_MAX_PERF_PCT='${cur_max_pct:-100}'
+PREV_IGPU_MIN='${igpu_min:-100}'
+PREV_IGPU_MAX='${igpu_max:-1400}'
+PREV_IGPU_BOOST='${igpu_boost:-1400}'
+PREV_SLPC_PROFILE='${slpc_cur:-base}'
+PREV_AUDIO_PS='${audio_ps:-10}'
+PREV_LAPTOP_MODE='${laptop_m:-0}'
+PREV_DIRTY_WB='${dirty_wb:-500}'
+PREV_DISPLAY_MODES='${disp_saved}'
+EOF
+    fi
+
+    cat > "$ACTIVE_FILE" <<EOF
+MAX_BRIGHTNESS_PCT=${MAX_BRIGHTNESS_PCT}
+TARGET_HZ=${TARGET_HZ}
+EOF
+
+    # 1. Switch OS power profile (only if called standalone) & ACPI platform profile to quiet/power-saver
+    if [ -z "${NOCTALIA_POWER_PROFILE:-}" ]; then
+        command -v powerprofilesctl >/dev/null 2>&1 && powerprofilesctl set power-saver 2>/dev/null || true
+    fi
+    if [ -r /sys/firmware/acpi/platform_profile_choices ]; then
+        local choices
+        choices="$(cat /sys/firmware/acpi/platform_profile_choices 2>/dev/null || true)"
+        if [[ " $choices " == *" quiet "* ]]; then
+            write_sys /sys/firmware/acpi/platform_profile "quiet"
+        elif [[ " $choices " == *" low-power "* ]]; then
+            write_sys /sys/firmware/acpi/platform_profile "low-power"
+        elif [[ " $choices " == *" cool "* ]]; then
+            write_sys /sys/firmware/acpi/platform_profile "cool"
+        fi
+    fi
+
+    # 2. Fan control -> auto/quiet
+    for pwm in /sys/class/hwmon/hwmon*/pwm1_enable; do
+        [ -e "$pwm" ] && write_sys "$pwm" "2"
+    done
+
+    # 3. Lock CPU clocks low + iGPU low clocks + NVIDIA low clocks
+    if [ "$LOCK_LOW_CLOCKS" = "true" ]; then
+        write_sys /sys/devices/system/cpu/intel_pstate/no_turbo "1"
+        write_sys /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost "0"
+        write_sys /sys/devices/system/cpu/intel_pstate/max_perf_pct "35"
+
+        for policy in /sys/devices/system/cpu/cpufreq/policy*; do
+            [ -d "$policy" ] || continue
+            local cmin cmax cap
+            cmin="$(read_sys "${policy}/cpuinfo_min_freq")"
+            cmax="$(read_sys "${policy}/cpuinfo_max_freq")"
+            cap="$LOW_CPU_CAP_KHZ"
+            [ -n "$cmin" ] && [ "$cap" -lt "$cmin" ] && cap="$cmin"
+            [ -n "$cmax" ] && [ "$cap" -gt "$cmax" ] && cap="$cmax"
+            write_sys "${policy}/scaling_governor" "powersave"
+            write_sys "${policy}/energy_performance_preference" "power"
+            write_sys "${policy}/scaling_min_freq" "${cmin:-400000}"
+            write_sys "${policy}/scaling_max_freq" "$cap"
+        done
+
+        apply_i915_card "eco"
+
+        if command -v nvidia-smi >/dev/null 2>&1; then
+            sudo -n nvidia-smi -lgc 210,420 >/dev/null 2>&1 || true
+        fi
+    fi
+
+    # 4. Apply configured display refresh rate (default 144Hz, skips if unchanged)
+    while IFS='|' read -r out cur_mode low_mode _; do
+        if [ -n "$out" ] && [ -n "$low_mode" ] && [ "$cur_mode" != "$low_mode" ]; then
+            niri msg output "$out" mode "$low_mode" >/dev/null 2>&1 || true
+        fi
+    done < <(get_niri_display_info)
+
+    # 5. Clamp brightness <= MAX_BRIGHTNESS_PCT% (defense-in-depth for CLI calls)
+    if command -v brightnessctl >/dev/null 2>&1; then
+        local binfo bcur bmax bcap
+        binfo="$(brightnessctl --class=backlight -m 2>/dev/null | head -n1 || true)"
+        if [ -n "$binfo" ]; then
+            bcur="$(echo "$binfo" | cut -d, -f3)"
+            bmax="$(echo "$binfo" | cut -d, -f5)"
+            if [ -n "$bcur" ] && [ -n "$bmax" ] && [ "$bmax" -gt 0 ] 2>/dev/null; then
+                bcap=$(( bmax * MAX_BRIGHTNESS_PCT / 100 ))
+                [ "$bcur" -gt "$bcap" ] && brightnessctl --class=backlight -q set "$bcap" >/dev/null 2>&1 || true
+            fi
+        fi
+    fi
+
+    # 6. Extra system power savings (WiFi powersave, audio codec powersave, VM laptop mode)
+    if command -v iw >/dev/null 2>&1; then
+        for wlan in $(iw dev 2>/dev/null | awk '$1=="Interface"{print $2}'); do
+            sudo -n iw dev "$wlan" set power_save on >/dev/null 2>&1 || true
+        done
+    fi
+    write_sys /sys/module/snd_hda_intel/parameters/power_save "1"
+    write_sys /proc/sys/vm/laptop_mode "5"
+    write_sys /proc/sys/vm/dirty_writeback_centisecs "6000"
+    write_sys /proc/sys/kernel/nmi_watchdog "0"
+    flush_sys
+}
+
+disable_eco() {
+    rm -f "$ACTIVE_FILE"
+
+    if [ -f "$STATE_FILE" ]; then
+        # shellcheck disable=SC1090
+        source "$STATE_FILE"
+    fi
+
+    # 1. Restore power profile & platform profile (only touch powerprofilesctl when called standalone)
+    local current_pp restore_pp restore_plat
+    current_pp="$(command -v powerprofilesctl >/dev/null 2>&1 && powerprofilesctl get 2>/dev/null || true)"
+    restore_pp="${PREV_POWER_PROFILE:-balanced}"
+    if [ "$restore_pp" = "power-saver" ]; then
+        restore_pp="balanced"
+    fi
+    restore_plat="${PREV_PLATFORM_PROFILE:-balanced}"
+    if [ "$restore_plat" = "quiet" ] || [ "$restore_plat" = "low-power" ]; then
+        restore_plat="balanced"
+    fi
+    if [ -z "${NOCTALIA_POWER_PROFILE:-}" ] && { [ "$current_pp" = "power-saver" ] || [ -z "$current_pp" ]; }; then
+        command -v powerprofilesctl >/dev/null 2>&1 && powerprofilesctl set "$restore_pp" 2>/dev/null || true
+        write_sys /sys/firmware/acpi/platform_profile "$restore_plat"
+    elif [ "${NOCTALIA_POWER_PROFILE:-}" = "balanced" ]; then
+        write_sys /sys/firmware/acpi/platform_profile "$restore_plat"
+    fi
+
+    # 2. Unlock turbo/perf limits BEFORE reading cpuinfo_max_freq (no_turbo=1 clamps cpuinfo_max_freq to base clock)
+    write_sys /sys/devices/system/cpu/intel_pstate/no_turbo "${PREV_NO_TURBO:-0}"
+    write_sys /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost "${PREV_HWP_DYN_BOOST:-1}"
+    write_sys /sys/devices/system/cpu/intel_pstate/max_perf_pct "${PREV_MAX_PERF_PCT:-100}"
+    flush_sys
+
+    local epp_restore="balance_performance"
+    [ "$restore_pp" = "power-saver" ] && epp_restore="power"
+    for policy in /sys/devices/system/cpu/cpufreq/policy*; do
+        [ -d "$policy" ] || continue
+        local cmin cmax
+        cmin="$(read_sys "${policy}/cpuinfo_min_freq")"
+        cmax="$(read_sys "${policy}/cpuinfo_max_freq")"
+        write_sys "${policy}/scaling_governor" "powersave"
+        write_sys "${policy}/energy_performance_preference" "$epp_restore"
+        [ -n "$cmax" ] && write_sys "${policy}/scaling_max_freq" "$cmax"
+        [ -n "$cmin" ] && write_sys "${policy}/scaling_min_freq" "$cmin"
+    done
+
+    # 3. Restore Intel iGPU & NVIDIA dGPU clocks
+    apply_i915_card "restore"
+    if command -v nvidia-smi >/dev/null 2>&1; then
+        sudo -n nvidia-smi -rgc >/dev/null 2>&1 || true
+    fi
+
+    # 4. Restore display refresh rate (skip if already at target mode to avoid needless modeset blink)
+    local disp_info
+    disp_info="$(get_niri_display_info)"
+    local restored_any=false
+    if [ -n "${PREV_DISPLAY_MODES:-}" ]; then
+        IFS=';' read -ra PAIRS <<< "$PREV_DISPLAY_MODES"
+        for pair in "${PAIRS[@]}"; do
+            [ -z "$pair" ] && continue
+            local out="${pair%%=*}"
+            local mode="${pair#*=}"
+            if [ -n "$out" ] && [ -n "$mode" ]; then
+                local cur_out_mode=""
+                while IFS='|' read -r d_out d_cur _ _; do
+                    [ "$d_out" = "$out" ] && cur_out_mode="$d_cur" && break
+                done <<< "$disp_info"
+                if [ -z "$cur_out_mode" ] || [ "$cur_out_mode" != "$mode" ]; then
+                    niri msg output "$out" mode "$mode" >/dev/null 2>&1 || true
+                fi
+                restored_any=true
+            fi
+        done
+    fi
+    if [ "$restored_any" = "false" ]; then
+        while IFS='|' read -r out cur_mode _ pref_mode; do
+            if [ -n "$out" ] && [ -n "$pref_mode" ] && [ "$cur_mode" != "$pref_mode" ]; then
+                niri msg output "$out" mode "$pref_mode" >/dev/null 2>&1 || true
+            fi
+        done <<< "$disp_info"
+    fi
+
+    # 5. Restore audio/VM params
+    write_sys /sys/module/snd_hda_intel/parameters/power_save "${PREV_AUDIO_PS:-10}"
+    write_sys /proc/sys/vm/laptop_mode "${PREV_LAPTOP_MODE:-0}"
+    write_sys /proc/sys/vm/dirty_writeback_centisecs "${PREV_DIRTY_WB:-500}"
+    flush_sys
+
+    rm -f "$STATE_FILE"
+}
+
+show_status() {
+    local active="off"
+    [ -f "$ACTIVE_FILE" ] && active="on"
+    echo "power_saving=$active max_brightness_pct=${MAX_BRIGHTNESS_PCT} target_hz=${TARGET_HZ}"
+    echo "power_profile=$(powerprofilesctl get 2>/dev/null || echo unknown)"
+    echo "platform_profile=$(read_sys /sys/firmware/acpi/platform_profile)"
+    echo "no_turbo=$(read_sys /sys/devices/system/cpu/intel_pstate/no_turbo) max_perf_pct=$(read_sys /sys/devices/system/cpu/intel_pstate/max_perf_pct)"
+    echo "cpu0_max=$(read_sys /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq) cur=$(read_sys /sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq) epp=$(read_sys /sys/devices/system/cpu/cpufreq/policy0/energy_performance_preference)"
+    echo "igpu_max=$(read_sys /sys/class/drm/card1/gt_max_freq_mhz) igpu_boost=$(read_sys /sys/class/drm/card1/gt_boost_freq_mhz)"
+    get_niri_display_info
+    brightnessctl --class=backlight -m 2>/dev/null | head -n1 || true
+}
+
+case "$ACTION" in
+    on) enable_eco ;;
+    off) disable_eco ;;
+    status) show_status ;;
+    *) echo "Usage: $0 {on|off|status}" >&2; exit 1 ;;
+esac

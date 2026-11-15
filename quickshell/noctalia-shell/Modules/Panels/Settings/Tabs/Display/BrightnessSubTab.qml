@@ -151,20 +151,15 @@ ColumnLayout {
                 enabled: brightnessMonitor ? brightnessMonitor.brightnessControlAvailable : false
                 onMoved: value => {
                            if (brightnessMonitor && brightnessMonitor.brightnessControlAvailable) {
-                             localBrightness = value;
+                             localBrightness = Math.min(BrightnessService.maxAllowedBrightness, value);
                              debounceTimer.restart();
                            }
                          }
                 onPressedChanged: (pressed, value) => {
                                     localBrightnessChanging = pressed;
                                     if (brightnessMonitor && brightnessMonitor.brightnessControlAvailable) {
-                                      if (pressed) {
-                                        localBrightness = value;
-                                        debounceTimer.restart();
-                                      } else {
-                                        localBrightness = value;
-                                        debounceTimer.restart();
-                                      }
+                                      localBrightness = Math.min(BrightnessService.maxAllowedBrightness, value);
+                                      debounceTimer.restart();
                                     }
                                   }
                 Layout.fillWidth: true

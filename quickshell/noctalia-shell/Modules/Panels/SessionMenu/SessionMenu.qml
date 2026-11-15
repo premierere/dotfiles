@@ -9,6 +9,7 @@ import Quickshell.Widgets
 import qs.Commons
 import qs.Modules.MainScreen
 import qs.Services.Compositor
+import qs.Services.System
 import qs.Services.UI
 import qs.Widgets
 
@@ -41,7 +42,15 @@ SmartPanel {
     var baseHeight = (Style.marginL * 4) + headerHeight + dividerHeight + headerSpacing;
     var buttonsHeight = enabledCount > 0 ? (buttonHeight * enabledCount) + (buttonSpacing * (enabledCount - 1)) : 0;
 
-    return Math.round(baseHeight + buttonsHeight);
+    var bootSectionHeight = 0;
+    if (root.hasBootOptions) {
+      var bootCount = bootOptions.length;
+      var bootLabelHeight = Math.round(Style.baseWidgetSize * 0.45);
+      var bootButtonsHeight = (buttonHeight * bootCount) + (buttonSpacing * (bootCount - 1));
+      bootSectionHeight = (Style.marginL * 2) + Style.marginS + bootLabelHeight + bootButtonsHeight;
+    }
+
+    return Math.round(baseHeight + buttonsHeight + bootSectionHeight);
   }
   preferredHeightRatio: largeButtonsStyle ? 1.0 : 0
 
@@ -156,16 +165,82 @@ SmartPanel {
     return options;
   }
 
+  // Bootloader entries resolved dynamically via BootLoaderService
+  property int _bootOptionsVersion: 0
+  property var bootOptions: {
+    void (_bootOptionsVersion);
+    void (_powerOptionsVersion);
+    if (Settings.data.sessionMenu.showBootEntries === false) {
+      return [];
+    }
+    var entries = BootLoaderService.entries || [];
+    if (entries.length === 0) {
+      return [];
+    }
+
+    var usedKeybinds = {};
+    var maxDigit = 0;
+    for (var i = 0; i < powerOptions.length; i++) {
+      var kb = powerOptions[i].keybind;
+      if (kb) {
+        usedKeybinds[kb] = true;
+        if (/^[1-9]$/.test(kb)) {
+          maxDigit = Math.max(maxDigit, parseInt(kb, 10));
+        }
+      }
+    }
+
+    var freeDigits = [];
+    for (var d = maxDigit + 1; d <= 9; d++) {
+      if (!usedKeybinds[String(d)]) {
+        freeDigits.push(String(d));
+      }
+    }
+    if (!usedKeybinds["0"]) {
+      freeDigits.push("0");
+    }
+
+    var opts = [];
+    for (var j = 0; j < entries.length; j++) {
+      var e = entries[j];
+      opts.push({
+                  "action": "boot:" + e.id,
+                  "entryId": e.id,
+                  "icon": e.icon,
+                  "title": e.title,
+                  "isCurrent": !!e.isCurrent,
+                  "isShutdown": false,
+                  "countdownEnabled": true,
+                  "keybind": j < freeDigits.length ? freeDigits[j] : ""
+                });
+    }
+    return opts;
+  }
+
+  readonly property bool hasBootOptions: bootOptions.length > 0
+  readonly property int totalOptionsCount: powerOptions.length + bootOptions.length
+
   Connections {
     target: Settings.data.sessionMenu
     function onPowerOptionsChanged() {
       root._powerOptionsVersion++;
     }
+    function onShowBootEntriesChanged() {
+      root._bootOptionsVersion++;
+    }
+  }
+
+  Connections {
+    target: BootLoaderService
+    function onEntriesUpdated() {
+      root._bootOptionsVersion++;
+    }
   }
 
   // Lifecycle handlers
   onOpened: {
-    if (powerOptions.length > 0) {
+    BootLoaderService.refresh();
+    if (totalOptionsCount > 0) {
       selectedIndex = -1;
       ignoreMouseHover = true;
       globalMouseInitialized = false;
@@ -183,6 +258,34 @@ SmartPanel {
     ignoreMouseHover = true;
   }
 
+  function getOptionByAction(action) {
+    if (!action)
+      return null;
+    for (var i = 0; i < powerOptions.length; i++) {
+      if (powerOptions[i].action === action)
+        return powerOptions[i];
+    }
+    for (var j = 0; j < bootOptions.length; j++) {
+      if (bootOptions[j].action === action)
+        return bootOptions[j];
+    }
+    return null;
+  }
+
+  function getPendingActionTitle() {
+    if (!pendingAction)
+      return "";
+    if (actionMetadata[pendingAction])
+      return actionMetadata[pendingAction].title;
+    var opt = getOptionByAction(pendingAction);
+    if (opt && opt.entryId) {
+      return I18n.tr("session-menu.reboot-to-entry", {
+                       "entry": opt.title
+                     });
+    }
+    return "";
+  }
+
   // Timer management
   function startTimer(action) {
     // Check if global countdown is disabled
@@ -192,13 +295,7 @@ SmartPanel {
     }
 
     // Check per-item countdown setting
-    var option = null;
-    for (var i = 0; i < powerOptions.length; i++) {
-      if (powerOptions[i].action === action) {
-        option = powerOptions[i];
-        break;
-      }
-    }
+    var option = getOptionByAction(action);
 
     // If this specific action has countdown disabled, execute immediately
     if (option && option.countdownEnabled === false) {
@@ -228,6 +325,13 @@ SmartPanel {
   function executeAction(action) {
     // Stop timer but don't reset other properties yet
     countdownTimer.stop();
+
+    if (action && action.startsWith("boot:")) {
+      CompositorService.rebootToBootLoaderEntry(action.slice(5));
+      cancelTimer();
+      root.close();
+      return;
+    }
 
     // Use default behavior or custom command handled by CompositorService
     switch (action) {
@@ -269,27 +373,27 @@ SmartPanel {
 
   // Navigation functions
   function selectNextWrapped() {
-    if (powerOptions.length > 0) {
+    if (totalOptionsCount > 0) {
       if (selectedIndex < 0) {
         selectedIndex = 0;
       } else {
-        selectedIndex = (selectedIndex + 1) % powerOptions.length;
+        selectedIndex = (selectedIndex + 1) % totalOptionsCount;
       }
     }
   }
 
   function selectPreviousWrapped() {
-    if (powerOptions.length > 0) {
+    if (totalOptionsCount > 0) {
       if (selectedIndex < 0) {
-        selectedIndex = powerOptions.length - 1;
+        selectedIndex = totalOptionsCount - 1;
       } else {
-        selectedIndex = (((selectedIndex - 1) % powerOptions.length) + powerOptions.length) % powerOptions.length;
+        selectedIndex = (((selectedIndex - 1) % totalOptionsCount) + totalOptionsCount) % totalOptionsCount;
       }
     }
   }
 
   function selectFirst() {
-    if (powerOptions.length > 0) {
+    if (totalOptionsCount > 0) {
       selectedIndex = 0;
     } else {
       selectedIndex = -1;
@@ -297,8 +401,8 @@ SmartPanel {
   }
 
   function selectLast() {
-    if (powerOptions.length > 0) {
-      selectedIndex = powerOptions.length - 1;
+    if (totalOptionsCount > 0) {
+      selectedIndex = totalOptionsCount - 1;
     } else {
       selectedIndex = -1;
     }
@@ -317,19 +421,64 @@ SmartPanel {
     return {
       columns,
       rows,
-      currentRow: selectedIndex >= 0 ? Math.floor(selectedIndex / columns) : -1,
-      currentCol: selectedIndex >= 0 ? selectedIndex % columns : -1,
+      currentRow: selectedIndex >= 0 && selectedIndex < powerOptions.length ? Math.floor(selectedIndex / columns) : -1,
+      currentCol: selectedIndex >= 0 && selectedIndex < powerOptions.length ? selectedIndex % columns : -1,
       itemsInRow: row => Math.min(columns, powerOptions.length - row * columns)
     };
   }
 
   // Unified navigation function
   function navigateGrid(direction) {
-    if (powerOptions.length === 0)
+    if (totalOptionsCount === 0)
       return;
 
+    const bootCount = bootOptions.length;
+
+    // Handle navigation when focus is inside the bootloader target bar
+    if (selectedIndex >= powerOptions.length) {
+      if (bootCount === 0) {
+        selectedIndex = 0;
+        return;
+      }
+      const bootIdx = selectedIndex - powerOptions.length;
+      const grid = getGridInfo();
+      switch (direction) {
+      case "left":
+        selectedIndex = powerOptions.length + ((bootIdx - 1 + bootCount) % bootCount);
+        return;
+      case "right":
+        selectedIndex = powerOptions.length + ((bootIdx + 1) % bootCount);
+        return;
+      case "up":
+        if (powerOptions.length > 0) {
+          const lastRow = grid.rows - 1;
+          const itemsInLastRow = grid.itemsInRow(lastRow);
+          const col = bootCount > 1 ? Math.round(bootIdx * (itemsInLastRow - 1) / (bootCount - 1)) : Math.floor(itemsInLastRow / 2);
+          selectedIndex = Math.min(powerOptions.length - 1, lastRow * grid.columns + Math.min(col, itemsInLastRow - 1));
+        }
+        return;
+      case "down":
+        if (powerOptions.length > 0) {
+          const itemsInFirstRow = grid.itemsInRow(0);
+          const col = bootCount > 1 ? Math.round(bootIdx * (itemsInFirstRow - 1) / (bootCount - 1)) : Math.floor(itemsInFirstRow / 2);
+          selectedIndex = Math.min(col, itemsInFirstRow - 1);
+        }
+        return;
+      }
+    }
+
+    if (powerOptions.length === 0) {
+      selectedIndex = powerOptions.length;
+      return;
+    }
+
     const grid = getGridInfo();
-    // If no selection, start at first item
+    // If no selection, start at first item (or boot bar on "up" if desired)
+    if (selectedIndex < 0 && direction === "up" && bootCount > 0) {
+      selectedIndex = powerOptions.length;
+      return;
+    }
+
     let newRow = grid.currentRow >= 0 ? grid.currentRow : 0;
     let newCol = grid.currentCol >= 0 ? grid.currentCol : 0;
 
@@ -342,11 +491,23 @@ SmartPanel {
       newCol = grid.currentCol < 0 ? newRow : newCol + 1 >= grid.itemsInRow(newRow) ? 0 : newCol + 1;
       break;
     case "up":
+      if (newRow === 0 && bootCount > 0 && grid.currentRow >= 0) {
+        const itemsInFirstRow = grid.itemsInRow(0);
+        const targetBootIdx = itemsInFirstRow > 1 ? Math.round(newCol * (bootCount - 1) / (itemsInFirstRow - 1)) : 0;
+        selectedIndex = powerOptions.length + Math.min(bootCount - 1, targetBootIdx);
+        return;
+      }
       newRow = newRow - 1 < 0 ? grid.rows - 1 : newRow - 1;
       break;
     case "down":
+      if (grid.currentRow === grid.rows - 1 && bootCount > 0) {
+        const itemsInLastRow = grid.itemsInRow(grid.rows - 1);
+        const targetBootIdx = itemsInLastRow > 1 ? Math.round(newCol * (bootCount - 1) / (itemsInLastRow - 1)) : 0;
+        selectedIndex = powerOptions.length + Math.min(bootCount - 1, targetBootIdx);
+        return;
+      }
       // We already moved to newRow to 0 if grid.currentRow was negative
-      newRow = grid.currentRow < 0 ? newRow : newRow + 1 >= grid.rows ? 0 : newRow + 1;
+      newRow = grid.currentRow < 0 ? 0 : newRow + 1 >= grid.rows ? 0 : newRow + 1;
       break;
     }
 
@@ -363,9 +524,13 @@ SmartPanel {
   }
 
   function activate() {
-    if (powerOptions.length > 0 && selectedIndex >= 0 && powerOptions[selectedIndex]) {
-      const option = powerOptions[selectedIndex];
-      startTimer(option.action);
+    if (selectedIndex >= 0 && selectedIndex < powerOptions.length && powerOptions[selectedIndex]) {
+      startTimer(powerOptions[selectedIndex].action);
+    } else if (selectedIndex >= powerOptions.length && selectedIndex < totalOptionsCount) {
+      const bootIdx = selectedIndex - powerOptions.length;
+      if (bootOptions[bootIdx]) {
+        startTimer(bootOptions[bootIdx].action);
+      }
     }
   }
 
@@ -450,7 +615,7 @@ SmartPanel {
   }
 
   function checkKeybind(event) {
-    if (powerOptions.length === 0)
+    if (totalOptionsCount === 0)
       return false;
 
     // Construct key string in the same format as the recorder
@@ -468,6 +633,14 @@ SmartPanel {
       if (option.keybind === pressedKeybind) {
         selectedIndex = i;
         startTimer(option.action);
+        return true;
+      }
+    }
+    for (var j = 0; j < bootOptions.length; j++) {
+      const bootOption = bootOptions[j];
+      if (bootOption.keybind === pressedKeybind) {
+        selectedIndex = powerOptions.length + j;
+        startTimer(bootOption.action);
         return true;
       }
     }
@@ -597,7 +770,7 @@ SmartPanel {
         id: timerText
         anchors.centerIn: parent
         text: I18n.tr("session-menu.action-in-seconds", {
-                        "action": root.actionMetadata[pendingAction] ? root.actionMetadata[pendingAction].title : "",
+                        "action": root.getPendingActionTitle(),
                         "seconds": Math.ceil(timeRemaining / 1000)
                       })
         font.weight: Style.fontWeightBold
@@ -611,6 +784,7 @@ SmartPanel {
       id: largeButtonsContainer
       visible: largeButtonsStyle
       anchors.centerIn: parent
+      spacing: Style.marginXL
 
       // Large buttons style layout (grid)
       GridLayout {
@@ -642,6 +816,74 @@ SmartPanel {
           }
         }
       }
+
+      // Bootloader target selector bar
+      Rectangle {
+        id: bootBarContainer
+        visible: root.hasBootOptions
+        Layout.alignment: Qt.AlignHCenter
+        implicitWidth: bootBarRow.implicitWidth + Style.margin2L
+        implicitHeight: bootBarRow.implicitHeight + Style.margin2M
+        radius: Style.radiusL
+        color: Color.mSurface
+        border.width: Style.borderS
+        border.color: Color.mOutline
+
+        // Preserve sharp text/borders under compositor scaling (same nvidia layer pattern)
+        layer.enabled: true
+        layer.smooth: true
+        layer.textureSize: Qt.size(Math.ceil(width * 2), Math.ceil(height * 2))
+
+        RowLayout {
+          id: bootBarRow
+          anchors.centerIn: parent
+          spacing: Style.marginL
+
+          RowLayout {
+            id: bootHeaderRow
+            spacing: Style.marginS
+            Layout.alignment: Qt.AlignVCenter
+
+            NIcon {
+              icon: "reboot"
+              pointSize: Style.fontSizeM
+              color: Color.mOnSurfaceVariant
+            }
+
+            NText {
+              text: I18n.tr("session-menu.boot-into") + ":"
+              pointSize: Style.fontSizeM
+              font.weight: Style.fontWeightMedium
+              color: Color.mOnSurfaceVariant
+            }
+          }
+
+          Flow {
+            id: bootPillsFlow
+            spacing: Style.marginS
+            Layout.alignment: Qt.AlignVCenter
+            readonly property real maxFlowWidth: Math.max(320, Math.round((root.screen?.width || 1920) * 0.85) - bootHeaderRow.implicitWidth - Style.marginL - Style.margin2L)
+            Layout.preferredWidth: Math.min(implicitWidth, maxFlowWidth)
+
+            Repeater {
+              model: root.bootOptions
+              delegate: BootEntryPill {
+                icon: modelData.icon
+                title: modelData.title
+                isCurrent: modelData.isCurrent
+                isSelected: (root.powerOptions.length + index) === root.selectedIndex
+                pending: root.timerActive && root.pendingAction === modelData.action
+                keybind: modelData.keybind || ""
+                buttonIndex: root.powerOptions.length + index
+                onClicked: {
+                  root.selectedIndex = root.powerOptions.length + index;
+                  root.startTimer(modelData.action);
+                }
+              }
+            }
+          }
+        }
+      }
     }
 
     // Normal style layout
@@ -664,7 +906,7 @@ SmartPanel {
 
           NText {
             text: timerActive ? I18n.tr("session-menu.action-in-seconds", {
-                                          "action": root.actionMetadata[pendingAction] ? root.actionMetadata[pendingAction].title : "",
+                                          "action": root.getPendingActionTitle(),
                                           "seconds": Math.ceil(timeRemaining / 1000)
                                         }) : I18n.tr("session-menu.title")
             font.weight: Style.fontWeightBold
@@ -725,6 +967,49 @@ SmartPanel {
             }
           }
         }
+
+        NDivider {
+          visible: root.hasBootOptions
+          Layout.fillWidth: true
+        }
+
+        // Bootloader target options (list layout)
+        ColumnLayout {
+          visible: root.hasBootOptions
+          Layout.fillWidth: true
+          spacing: Style.marginS
+
+          NText {
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.round(Style.baseWidgetSize * 0.45)
+            Layout.leftMargin: Style.marginM
+            text: I18n.tr("session-menu.boot-into")
+            pointSize: Style.fontSizeS
+            font.weight: Style.fontWeightMedium
+            color: Color.mOnSurfaceVariant
+            verticalAlignment: Text.AlignVCenter
+          }
+
+          Repeater {
+            model: bootOptions
+            delegate: PowerButton {
+              Layout.fillWidth: true
+              icon: modelData.icon
+              title: modelData.title
+              badge: modelData.isCurrent ? I18n.tr("session-menu.current-boot-entry") : ""
+              isShutdown: false
+              isSelected: (powerOptions.length + index) === selectedIndex
+              number: powerOptions.length + index + 1
+              buttonIndex: powerOptions.length + index
+              onClicked: {
+                selectedIndex = powerOptions.length + index;
+                startTimer(modelData.action);
+              }
+              pending: timerActive && pendingAction === modelData.action
+              keybind: modelData.keybind || ""
+            }
+          }
+        }
       }
     }
 
@@ -753,6 +1038,7 @@ SmartPanel {
 
     property string icon: ""
     property string title: ""
+    property string badge: ""
     property bool pending: false
     property bool isShutdown: false
     property bool isSelected: false
@@ -832,7 +1118,7 @@ SmartPanel {
         // Countdown as plain text (left of keybind)
         NText {
           id: countdownText
-          visible: !Settings.data.sessionMenu.showHeader && buttonRoot.pending && timerActive && pendingAction === modelData.action
+          visible: !Settings.data.sessionMenu.showHeader && buttonRoot.pending
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
           text: Math.ceil(timeRemaining / 1000)
@@ -873,18 +1159,20 @@ SmartPanel {
       }
 
       // Text content in the middle
-      ColumnLayout {
+      RowLayout {
         anchors.left: iconElement.right
         anchors.right: indicatorGroup.left
         anchors.verticalCenter: parent.verticalCenter
         anchors.leftMargin: Style.marginL
         anchors.rightMargin: Style.marginM
-        spacing: 0
+        spacing: Style.marginS
 
         NText {
           text: buttonRoot.title
           font.weight: Style.fontWeightMedium
           pointSize: Style.fontSizeM
+          elide: Text.ElideRight
+          Layout.fillWidth: true
           color: {
             if (buttonRoot.pending)
               return Color.mPrimary;
@@ -900,6 +1188,24 @@ SmartPanel {
               duration: Style.animationFast
               easing.type: Easing.OutCirc
             }
+          }
+        }
+
+        Rectangle {
+          visible: buttonRoot.badge !== ""
+          Layout.alignment: Qt.AlignVCenter
+          width: badgeText.implicitWidth + Style.margin2S
+          height: badgeText.implicitHeight + Style.margin2XS
+          radius: height / 2
+          color: (buttonRoot.isSelected || buttonRoot.effectiveHover) ? Color.mOnPrimary : Qt.alpha(Color.mPrimary, 0.14)
+
+          NText {
+            id: badgeText
+            anchors.centerIn: parent
+            text: buttonRoot.badge
+            pointSize: Style.fontSizeXS
+            font.weight: Style.fontWeightMedium
+            color: (buttonRoot.isSelected || buttonRoot.effectiveHover) ? Color.mPrimary : Color.mPrimary
           }
         }
       }
@@ -933,6 +1239,7 @@ SmartPanel {
 
     property string icon: ""
     property string title: ""
+    property string badge: ""
     property bool pending: false
     property bool isShutdown: false
     property bool isSelected: false
@@ -1131,6 +1438,148 @@ SmartPanel {
       }
 
       onClicked: largeButtonRoot.clicked()
+    }
+  }
+
+  // Bootloader target pill button component (for largeButtonsStyle boot bar)
+  component BootEntryPill: Rectangle {
+    id: bootPillRoot
+
+    property string icon: "terminal-2"
+    property string title: ""
+    property bool isCurrent: false
+    property bool isSelected: false
+    property bool pending: false
+    property string keybind: ""
+    property int buttonIndex: -1
+
+    readonly property bool effectiveHover: !root.ignoreMouseHover && bootPillMouseArea.containsMouse
+    readonly property bool highlighted: pending || isSelected || effectiveHover
+
+    signal clicked
+
+    implicitHeight: Math.round(44 * Style.uiScaleRatio)
+    implicitWidth: pillRow.implicitWidth + Style.margin2L
+    radius: Style.radiusM
+    color: highlighted ? Color.mPrimary : Color.mSurfaceVariant
+    border.width: Style.borderS
+    border.color: {
+      if (highlighted)
+        return Color.mPrimary;
+      if (isCurrent)
+        return Qt.alpha(Color.mPrimary, 0.55);
+      return Color.mOutline;
+    }
+
+    Behavior on color {
+      ColorAnimation {
+        duration: Style.animationFast
+        easing.type: Easing.OutCirc
+      }
+    }
+
+    Behavior on border.color {
+      ColorAnimation {
+        duration: Style.animationFast
+        easing.type: Easing.OutCirc
+      }
+    }
+
+    RowLayout {
+      id: pillRow
+      anchors.centerIn: parent
+      spacing: Style.marginS
+
+      NIcon {
+        icon: bootPillRoot.icon
+        pointSize: Style.fontSizeL
+        color: {
+          if (bootPillRoot.highlighted)
+            return Color.mOnPrimary;
+          if (bootPillRoot.isCurrent)
+            return Color.mPrimary;
+          return Color.mOnSurface;
+        }
+
+        Behavior on color {
+          ColorAnimation {
+            duration: Style.animationFast
+            easing.type: Easing.OutCirc
+          }
+        }
+      }
+
+      NText {
+        text: bootPillRoot.title
+        font.weight: Style.fontWeightMedium
+        pointSize: Style.fontSizeM
+        color: bootPillRoot.highlighted ? Color.mOnPrimary : Color.mOnSurface
+
+        Behavior on color {
+          ColorAnimation {
+            duration: Style.animationFast
+            easing.type: Easing.OutCirc
+          }
+        }
+      }
+
+      Rectangle {
+        visible: bootPillRoot.isCurrent
+        Layout.alignment: Qt.AlignVCenter
+        width: currentBadgeText.implicitWidth + Style.margin2S
+        height: currentBadgeText.implicitHeight + Style.margin2XS
+        radius: height / 2
+        color: bootPillRoot.highlighted ? Qt.alpha(Color.mOnPrimary, 0.2) : Qt.alpha(Color.mPrimary, 0.16)
+
+        NText {
+          id: currentBadgeText
+          anchors.centerIn: parent
+          text: I18n.tr("session-menu.current-boot-entry")
+          pointSize: Style.fontSizeXS
+          font.weight: Style.fontWeightMedium
+          color: bootPillRoot.highlighted ? Color.mOnPrimary : Color.mPrimary
+        }
+      }
+
+      Rectangle {
+        visible: Settings.data.sessionMenu.showKeybinds && (bootPillRoot.keybind !== "") && !bootPillRoot.pending
+        Layout.alignment: Qt.AlignVCenter
+        width: Math.max(height, bootKeybindText.implicitWidth + Style.margin2S)
+        height: bootKeybindText.implicitHeight + Style.margin2XS
+        radius: Math.min(Style.radiusM, height / 2)
+        color: bootPillRoot.highlighted ? Color.mOnPrimary : Color.mSurface
+        border.width: Style.borderS
+        border.color: bootPillRoot.highlighted ? Color.mOnPrimary : Color.mOutline
+
+        NText {
+          id: bootKeybindText
+          anchors.centerIn: parent
+          text: bootPillRoot.keybind
+          pointSize: Style.fontSizeXS
+          color: bootPillRoot.highlighted ? Color.mPrimary : Color.mOnSurfaceVariant
+        }
+      }
+    }
+
+    MouseArea {
+      id: bootPillMouseArea
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+
+      onEntered: {
+        if (!root.ignoreMouseHover) {
+          root.selectedIndex = bootPillRoot.buttonIndex;
+        }
+      }
+
+      onExited: {
+        if (!root.ignoreMouseHover && root.selectedIndex === bootPillRoot.buttonIndex) {
+          root.selectedIndex = -1;
+        }
+      }
+
+      onClicked: bootPillRoot.clicked()
     }
   }
 }

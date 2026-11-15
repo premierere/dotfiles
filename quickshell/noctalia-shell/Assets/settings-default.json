@@ -172,7 +172,7 @@
     "firstDayOfWeek": -1,
     "hideWeatherTimezone": false,
     "hideWeatherCityName": false,
-    "autoLocate": true
+    "autoLocate": false
   },
   "calendar": {
     "cards": [
@@ -348,8 +348,15 @@
     "externalMonitor": "resources || missioncenter || jdsystemmonitor || corestats || system-monitoring-center || gnome-system-monitor || plasma-systemmonitor || mate-system-monitor || ukui-system-monitor || deepin-system-monitor || pantheon-system-monitor"
   },
   "noctaliaPerformance": {
+    "hardwareBoost": true,
     "disableWallpaper": true,
     "disableDesktopWidgets": true
+  },
+  "powerSaving": {
+    "maxBrightnessPercent": 50,
+    "targetRefreshRate": 144,
+    "lockLowClocks": true,
+    "reduceVisualEffects": true
   },
   "dock": {
     "enabled": true,
@@ -398,6 +405,7 @@
     "position": "center",
     "showHeader": true,
     "showKeybinds": true,
+    "showBootEntries": true,
     "largeButtonsStyle": true,
     "largeButtonsLayout": "single-row",
     "powerOptions": [
@@ -531,6 +539,8 @@
     "screenUnlock": "",
     "performanceModeEnabled": "",
     "performanceModeDisabled": "",
+    "powerSavingModeEnabled": "",
+    "powerSavingModeDisabled": "",
     "startup": "",
     "session": "",
     "colorGeneration": ""

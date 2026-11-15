@@ -35,22 +35,56 @@ NIconButton {
   baseSize: Style.getCapsuleHeightForScreen(screen?.name)
   applyUiScale: false
   customRadius: Style.radiusL
-  visible: PowerProfileService.available
-  icon: PowerProfileService.getIcon()
-  tooltipText: I18n.tr("tooltips.power-profile", {
-                         "profile": PowerProfileService.getName()
-                       })
-  tooltipDirection: BarService.getTooltipDirection(screen?.name)
-  colorBg: (PowerProfileService.profile === PowerProfile.Balanced) ? Style.capsuleColor : Color.mPrimary
-  colorFg: (PowerProfileService.profile === PowerProfile.Balanced) ? Color.resolveColorKey(iconColorKey) : Color.mOnPrimary
+  colorBg: currentMode === "balanced" ? Style.capsuleColor : Color.mPrimary
+  colorFg: currentMode === "balanced" ? Color.resolveColorKey(iconColorKey) : Color.mOnPrimary
   border.color: Style.capsuleBorderColor
   border.width: Style.capsuleBorderWidth
+
+  readonly property string currentMode: PowerProfileService.displayMode
+
+  visible: PowerProfileService.available
+  icon: PowerProfileService.getModeIcon(currentMode)
+  tooltipText: PowerProfileService.pendingMode !== ""
+               ? I18n.tr("toast.power-profile.switching-countdown", {
+                           "mode": PowerProfileService.getModeName(PowerProfileService.pendingMode),
+                           "seconds": PowerProfileService.pendingSeconds
+                         })
+               : (currentMode === "powersaving"
+                  ? I18n.tr("tooltips.power-saving-enabled")
+                  : I18n.tr("tooltips.power-profile", {
+                              "profile": PowerProfileService.getModeName(currentMode)
+                            }))
+  tooltipDirection: BarService.getTooltipDirection(screen?.name)
+  handleWheel: true
+
   onClicked: PowerProfileService.cycleProfile()
+  onWheel: angleDelta => {
+             if (angleDelta > 0) {
+               PowerProfileService.cycleProfileReverse();
+             } else if (angleDelta < 0) {
+               PowerProfileService.cycleProfile();
+             }
+           }
 
   NPopupContextMenu {
     id: contextMenu
 
     model: [
+      {
+        "label": PowerProfileService.getModeName("powersaving") + (PowerProfileService.currentMode === "powersaving" ? " ✓" : (PowerProfileService.pendingMode === "powersaving" ? ` (${PowerProfileService.pendingSeconds}s)` : "")),
+        "action": "mode-powersaving",
+        "icon": "battery-eco"
+      },
+      {
+        "label": PowerProfileService.getModeName("balanced") + (PowerProfileService.currentMode === "balanced" ? " ✓" : (PowerProfileService.pendingMode === "balanced" ? ` (${PowerProfileService.pendingSeconds}s)` : "")),
+        "action": "mode-balanced",
+        "icon": "balanced"
+      },
+      {
+        "label": PowerProfileService.getModeName("performance") + (PowerProfileService.currentMode === "performance" ? " ✓" : (PowerProfileService.pendingMode === "performance" ? ` (${PowerProfileService.pendingSeconds}s)` : "")),
+        "action": "mode-performance",
+        "icon": "performance"
+      },
       {
         "label": I18n.tr("actions.widget-settings"),
         "action": "widget-settings",
@@ -62,7 +96,13 @@ NIconButton {
                    contextMenu.close();
                    PanelService.closeContextMenu(screen);
 
-                   if (action === "widget-settings") {
+                   if (action === "mode-powersaving") {
+                     PowerProfileService.setMode("powersaving");
+                   } else if (action === "mode-balanced") {
+                     PowerProfileService.setMode("balanced");
+                   } else if (action === "mode-performance") {
+                     PowerProfileService.setMode("performance");
+                   } else if (action === "widget-settings") {
                      BarService.openWidgetSettings(screen, section, sectionWidgetIndex, widgetId, widgetSettings);
                    }
                  }

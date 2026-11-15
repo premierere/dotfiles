@@ -89,21 +89,129 @@ Singleton {
 
   // Track performance mode state for hooks
   property bool wasPerformanceModeEnabled: false
+  property bool wasPowerSavingModeEnabled: false
+  property bool performanceHookApplied: false
+
+  Process {
+    id: powerModeHookProcess
+    onExited: (exitCode, exitStatus) => {
+      if (exitCode !== 0) {
+        Logger.w("HooksService", `Power mode hook failed with exit code ${exitCode}`);
+      }
+      if (!powerModeHookDebounceTimer.running) {
+        reconcilePowerModeHooks();
+      }
+    }
+  }
+
+  function _currentDbusTargetProfile() {
+    if (PowerProfileService.powerSavingMode) {
+      return "power-saver";
+    }
+    if (PowerProfileService.noctaliaPerformanceMode) {
+      return "performance";
+    }
+    return "balanced";
+  }
+
+  function _runPowerModeScript(script, targetProfile) {
+    if (!script || script === "") {
+      return false;
+    }
+    try {
+      powerModeHookProcess.command = ["env", "NOCTALIA_POWER_PROFILE=" + targetProfile, "sh", "-lc", script];
+      powerModeHookProcess.running = true;
+      return true;
+    } catch (e) {
+      Logger.e("HooksService", `Failed to execute power mode hook: ${e}`);
+      return false;
+    }
+  }
+
+  // Reconcile hardware scripts directly toward current desired state (skipping stale intermediate clicks)
+  function reconcilePowerModeHooks() {
+    if (powerModeHookProcess.running) {
+      return;
+    }
+
+    const perfScriptOn = (Settings.data.hooks?.enabled && Settings.data.hooks?.performanceModeEnabled) ? Settings.data.hooks.performanceModeEnabled : "";
+    const perfScriptOff = Settings.data.hooks?.performanceModeDisabled || "";
+    const ecoScriptOn = ((Settings.data.hooks?.enabled && Settings.data.hooks?.powerSavingModeEnabled) ? Settings.data.hooks.powerSavingModeEnabled : "") || "/home/premierere/.local/bin/noctalia-power-saving-mode on";
+    const ecoScriptOff = ((Settings.data.hooks?.enabled && Settings.data.hooks?.powerSavingModeDisabled) ? Settings.data.hooks.powerSavingModeDisabled : "") || "/home/premierere/.local/bin/noctalia-power-saving-mode off";
+
+    const wantPerf = PowerProfileService.noctaliaPerformanceMode && !!(Settings.data.hooks?.enabled) && (Settings.data.noctaliaPerformance?.hardwareBoost !== false) && perfScriptOn !== "";
+    const wantEco = PowerProfileService.powerSavingMode;
+    const targetProfile = _currentDbusTargetProfile();
+
+    // Always disable a leaving mode before enabling an entering mode
+    if (wasPerformanceModeEnabled && !wantPerf) {
+      wasPerformanceModeEnabled = false;
+      const shouldRun = Settings.data.hooks?.enabled || performanceHookApplied;
+      performanceHookApplied = false;
+      if (shouldRun && _runPowerModeScript(perfScriptOff, targetProfile)) {
+        return;
+      }
+      reconcilePowerModeHooks();
+      return;
+    }
+
+    if (wasPowerSavingModeEnabled && !wantEco) {
+      wasPowerSavingModeEnabled = false;
+      if (_runPowerModeScript(ecoScriptOff, targetProfile)) {
+        return;
+      }
+      reconcilePowerModeHooks();
+      return;
+    }
+
+    if (!wasPerformanceModeEnabled && wantPerf) {
+      wasPerformanceModeEnabled = true;
+      performanceHookApplied = true;
+      if (_runPowerModeScript(perfScriptOn, "performance")) {
+        return;
+      }
+      reconcilePowerModeHooks();
+      return;
+    }
+
+    if (!wasPowerSavingModeEnabled && wantEco) {
+      wasPowerSavingModeEnabled = true;
+      if (_runPowerModeScript(ecoScriptOn, "power-saver")) {
+        return;
+      }
+    }
+  }
+
+  Connections {
+    target: Settings.data.noctaliaPerformance
+    function onHardwareBoostChanged() {
+      powerModeHookDebounceTimer.restart();
+    }
+  }
+
+  Connections {
+    target: Settings.data.hooks
+    function onEnabledChanged() {
+      powerModeHookDebounceTimer.restart();
+    }
+  }
+
+  // Debounce rapid bar clicks so intermediate performance/power-saving transitions are coalesced
+  Timer {
+    id: powerModeHookDebounceTimer
+    interval: 380
+    repeat: false
+    onTriggered: reconcilePowerModeHooks()
+  }
 
   Connections {
     target: PowerProfileService
     function onNoctaliaPerformanceModeChanged() {
-      const isEnabled = PowerProfileService.noctaliaPerformanceMode;
+      powerModeHookDebounceTimer.restart();
+    }
 
-      // Detect enabled: was disabled, now enabled
-      if (!wasPerformanceModeEnabled && isEnabled) {
-        executePerformanceModeEnabledHook();
-      }
-      // Detect disabled: was enabled, now disabled
-      if (wasPerformanceModeEnabled && !isEnabled) {
-        executePerformanceModeDisabledHook();
-      }
-      wasPerformanceModeEnabled = isEnabled;
+    function onPowerSavingModeChanged() {
+      powerModeHookDebounceTimer.restart();
     }
   }
 
@@ -190,40 +298,21 @@ Singleton {
     }
   }
 
-  // Execute performance mode enabled hook
+  // Compatibility wrappers delegating to state-based power mode hook reconciliation
   function executePerformanceModeEnabledHook() {
-    if (!Settings.data.hooks?.enabled) {
-      return;
-    }
-
-    const script = Settings.data.hooks?.performanceModeEnabled;
-    if (!script || script === "") {
-      return;
-    }
-
-    try {
-      Quickshell.execDetached(["sh", "-lc", script]);
-    } catch (e) {
-      Logger.e("HooksService", `Failed to execute performance mode enabled hook: ${e}`);
-    }
+    reconcilePowerModeHooks();
   }
 
-  // Execute performance mode disabled hook
   function executePerformanceModeDisabledHook() {
-    if (!Settings.data.hooks?.enabled) {
-      return;
-    }
+    reconcilePowerModeHooks();
+  }
 
-    const script = Settings.data.hooks?.performanceModeDisabled;
-    if (!script || script === "") {
-      return;
-    }
+  function executePowerSavingModeEnabledHook() {
+    reconcilePowerModeHooks();
+  }
 
-    try {
-      Quickshell.execDetached(["sh", "-lc", script]);
-    } catch (e) {
-      Logger.e("HooksService", `Failed to execute performance mode disabled hook: ${e}`);
-    }
+  function executePowerSavingModeDisabledHook() {
+    reconcilePowerModeHooks();
   }
 
   // Execute color generation hook
@@ -317,8 +406,10 @@ Singleton {
                      wasLocked = PanelService.lockScreen.active;
                      lockScreenActiveConnection.target = PanelService.lockScreen;
                    }
-                   // Initialize performance mode state tracking
-                   wasPerformanceModeEnabled = PowerProfileService.noctaliaPerformanceMode;
+                   // Initialize performance and power saving mode state tracking
+                   wasPerformanceModeEnabled = PowerProfileService.noctaliaPerformanceMode && !!(Settings.data.hooks?.enabled) && (Settings.data.noctaliaPerformance?.hardwareBoost !== false) && !!(Settings.data.hooks?.performanceModeEnabled);
+                   performanceHookApplied = wasPerformanceModeEnabled;
+                   wasPowerSavingModeEnabled = PowerProfileService.powerSavingMode;
                    // Execute startup hook
                    executeStartupHook();
                  });

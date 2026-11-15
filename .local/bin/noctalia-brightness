@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DIR="${1:-up}"
+STEP_PCT="${2:-10}"
+ACTIVE_FILE="/run/user/$(id -u)/noctalia-power-saving.active"
+
+MAX_PCT=100
+if [ -f "$ACTIVE_FILE" ]; then
+    # shellcheck disable=SC1090
+    source "$ACTIVE_FILE" 2>/dev/null || true
+    MAX_PCT="${MAX_BRIGHTNESS_PCT:-50}"
+fi
+
+INFO="$(brightnessctl --class=backlight -m 2>/dev/null | head -n1 || true)"
+[ -n "$INFO" ] || exit 0
+
+CUR="$(echo "$INFO" | cut -d, -f3)"
+MAX="$(echo "$INFO" | cut -d, -f5)"
+[ -n "$MAX" ] && [ "$MAX" -gt 0 ] 2>/dev/null || exit 0
+
+STEP=$(( (MAX * STEP_PCT + 50) / 100 ))
+[ "$STEP" -lt 1 ] && STEP=1
+
+MIN_VAL=$(( (MAX + 99) / 100 ))
+CAP_VAL=$(( MAX * MAX_PCT / 100 ))
+[ "$CAP_VAL" -lt "$MIN_VAL" ] && CAP_VAL="$MIN_VAL"
+
+if [ "$DIR" = "up" ]; then
+    TARGET=$(( CUR + STEP ))
+    [ "$TARGET" -gt "$CAP_VAL" ] && TARGET="$CAP_VAL"
+elif [ "$DIR" = "down" ]; then
+    TARGET=$(( CUR - STEP ))
+    [ "$TARGET" -lt "$MIN_VAL" ] && TARGET="$MIN_VAL"
+    [ "$TARGET" -gt "$CAP_VAL" ] && TARGET="$CAP_VAL"
+else
+    echo "Usage: $0 {up|down} [step_pct]" >&2
+    exit 1
+fi
+
+brightnessctl --class=backlight -q set "$TARGET"

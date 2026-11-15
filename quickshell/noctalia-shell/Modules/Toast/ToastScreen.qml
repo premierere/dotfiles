@@ -33,6 +33,19 @@ Item {
                         });
     }
 
+    function onUpdateCurrent(title, description, icon, type, duration, actionLabel, actionCallback, reopenIfHidden) {
+      root.updateOrReopenToast({
+                                 "title": title,
+                                 "description": description,
+                                 "icon": icon,
+                                 "type": type,
+                                 "duration": duration,
+                                 "actionLabel": actionLabel || "",
+                                 "actionCallback": actionCallback || null,
+                                 "timestamp": Date.now()
+                               }, reopenIfHidden);
+    }
+
     function onDismiss() {
       root.dismissToast();
     }
@@ -44,6 +57,26 @@ Item {
     isShowingToast = false;
     hideTimer.stop();
     quickSwitchTimer.stop();
+  }
+
+  function updateOrReopenToast(toastData, reopenIfHidden) {
+    if (isShowingToast && windowLoader.active) {
+      if (windowLoader.status === Loader.Ready && windowLoader.item) {
+        windowLoader.item.updateToast(toastData.title, toastData.description, toastData.icon, toastData.type, toastData.duration, toastData.actionLabel, toastData.actionCallback);
+        return;
+      }
+      if (windowLoader.pendingToast !== null) {
+        toastData.duration = toastData.duration > 0 ? toastData.duration : windowLoader.pendingToast.duration;
+        windowLoader.pendingToast = toastData;
+        return;
+      }
+    }
+    if (reopenIfHidden) {
+      if (toastData.duration <= 0) {
+        toastData.duration = 3000;
+      }
+      enqueueToast(toastData);
+    }
   }
 
   function dismissToast() {
@@ -231,6 +264,10 @@ Item {
 
       function showToast(title, description, icon, type, duration, actionLabel, actionCallback) {
         toastItem.show(title, description, icon, type, duration, actionLabel, actionCallback);
+      }
+
+      function updateToast(title, description, icon, type, duration, actionLabel, actionCallback) {
+        toastItem.updateContent(title, description, icon, type, duration, actionLabel, actionCallback);
       }
 
       function hideToast() {

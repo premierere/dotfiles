@@ -2,6 +2,7 @@ import QtQuick 6.11
 import Quickshell
 import qs.Commons
 import qs.Services.Compositor
+import qs.Services.System
 import qs.Services.UI
 
 Item {
@@ -106,8 +107,6 @@ Item {
       return [];
 
     var enabledActions = getEnabledActions();
-    if (enabledActions.length === 0)
-      return [];
 
     // Build searchable items with resolved translations
     var items = [];
@@ -122,6 +121,25 @@ Item {
                    "searchText": [label.toLowerCase()].concat(action.keywords).join(" ")
                  });
     }
+
+    if (Settings.data.sessionMenu.showBootEntries !== false && BootLoaderService.entries && BootLoaderService.entries.length > 0) {
+      for (var k = 0; k < BootLoaderService.entries.length; k++) {
+        var bootEntry = BootLoaderService.entries[k];
+        var bootLabel = I18n.tr("session-menu.reboot-to-entry", {
+                                  "entry": bootEntry.title
+                                });
+        items.push({
+                     "action": "boot:" + bootEntry.id,
+                     "icon": iconMode === "tabler" ? bootEntry.icon : "system-reboot",
+                     "label": bootLabel,
+                     "command": "",
+                     "searchText": [bootLabel.toLowerCase(), "reboot", "boot", "bootloader", bootEntry.title.toLowerCase(), bootEntry.id.toLowerCase()].join(" ")
+                   });
+      }
+    }
+
+    if (items.length === 0)
+      return [];
 
     var results = FuzzySort.go(trimmed, items, {
                                  "keys": ["label", "searchText"],
@@ -156,6 +174,10 @@ Item {
       // Execute via Qt.callLater, but reference only singletons
       // (root may be destroyed after launcher.close() unloads the panel)
       Qt.callLater(() => {
+                     if (action && action.startsWith("boot:")) {
+                       CompositorService.rebootToBootLoaderEntry(action.slice(5));
+                       return;
+                     }
                      switch (action) {
                        case "lock":
                        if (PanelService.lockScreen && !PanelService.lockScreen.active) {

@@ -28,12 +28,20 @@ SmartPanel {
     readonly property bool powerProfileAvailable: PowerProfileService.available
     readonly property var powerProfiles: [PowerProfile.PowerSaver, PowerProfile.Balanced, PowerProfile.Performance]
     readonly property bool profilesAvailable: PowerProfileService.available
-    property int profileIndex: profileToIndex(PowerProfileService.profile)
+    property int profileIndex: modeToIndex(PowerProfileService.displayMode)
     readonly property bool showPowerProfiles: panelID ? panelID.showPowerProfiles : resolveWidgetSetting("showPowerProfiles", false)
-    readonly property bool showNoctaliaPerformance: panelID ? panelID.showNoctaliaPerformance : resolveWidgetSetting("showNoctaliaPerformance", false)
+    readonly property bool showPowerSaving: panelID ? panelID.showPowerSaving : resolveWidgetSetting("showPowerSaving", true)
     readonly property bool isLowBattery: BatteryService.isLowBattery
     readonly property bool isCriticalBattery: BatteryService.isCriticalBattery
     readonly property var primaryDevice: BatteryService.primaryDevice
+
+    function modeToIndex(m) {
+      if (m === "powersaving")
+        return 0;
+      if (m === "performance")
+        return 2;
+      return 1;
+    }
 
     function profileToIndex(p) {
       return powerProfiles.indexOf(p) ?? 1;
@@ -59,8 +67,8 @@ SmartPanel {
 
     Connections {
       target: PowerProfileService
-      function onProfileChanged() {
-        panelContent.profileIndex = panelContent.profileToIndex(PowerProfileService.profile);
+      function onDisplayModeChanged() {
+        panelContent.profileIndex = panelContent.modeToIndex(PowerProfileService.displayMode);
       }
     }
 
@@ -293,7 +301,7 @@ SmartPanel {
       NBox {
         Layout.fillWidth: true
         height: controlsLayout.implicitHeight + Style.margin2L
-        visible: showPowerProfiles || showNoctaliaPerformance
+        visible: (powerProfileAvailable && showPowerProfiles) || showPowerSaving
 
         ColumnLayout {
           id: controlsLayout
@@ -316,8 +324,10 @@ SmartPanel {
               }
 
               NText {
-                text: PowerProfileService.getName(profileIndex)
-                color: Color.mOnSurfaceVariant
+                text: PowerProfileService.pendingMode !== ""
+                      ? `${PowerProfileService.getModeName(PowerProfileService.pendingMode)} (${PowerProfileService.pendingSeconds}s)`
+                      : PowerProfileService.getName(profileIndex)
+                color: PowerProfileService.pendingMode !== "" ? Color.mPrimary : Color.mOnSurfaceVariant
               }
             }
 
@@ -345,53 +355,74 @@ SmartPanel {
               spacing: Style.marginS
 
               NIcon {
-                icon: "powersaver"
+                icon: "battery-eco"
                 pointSize: Style.fontSizeS
-                color: PowerProfileService.getIcon() === "powersaver" ? Color.mPrimary : Color.mOnSurfaceVariant
+                color: PowerProfileService.currentMode === "powersaving" ? Color.mPrimary : Color.mOnSurfaceVariant
               }
 
               NIcon {
                 icon: "balanced"
                 pointSize: Style.fontSizeS
-                color: PowerProfileService.getIcon() === "balanced" ? Color.mPrimary : Color.mOnSurfaceVariant
+                color: PowerProfileService.currentMode === "balanced" ? Color.mPrimary : Color.mOnSurfaceVariant
                 Layout.fillWidth: true
               }
 
               NIcon {
                 icon: "performance"
                 pointSize: Style.fontSizeS
-                color: PowerProfileService.getIcon() === "performance" ? Color.mPrimary : Color.mOnSurfaceVariant
+                color: PowerProfileService.currentMode === "performance" ? Color.mPrimary : Color.mOnSurfaceVariant
               }
             }
-          }
 
-          NDivider {
-            Layout.fillWidth: true
-            visible: showPowerProfiles && PowerProfileService.available && showNoctaliaPerformance
+            NText {
+              visible: showPowerSaving
+              text: I18n.tr("battery.power-saving-summary", {
+                              "brightness": Settings.data.powerSaving.maxBrightnessPercent,
+                              "hz": Settings.data.powerSaving.targetRefreshRate
+                            })
+              pointSize: Style.fontSizeXS
+              color: PowerProfileService.powerSavingMode ? Color.mPrimary : Color.mOnSurfaceVariant
+              Layout.fillWidth: true
+            }
           }
 
           RowLayout {
             Layout.fillWidth: true
             spacing: Style.marginS
-            visible: showNoctaliaPerformance
+            visible: showPowerSaving && !(powerProfileAvailable && showPowerProfiles)
 
-            NText {
-              text: I18n.tr("toast.noctalia-performance.label")
-              pointSize: Style.fontSizeM
-              font.weight: Style.fontWeightBold
-              color: Color.mOnSurface
+            ColumnLayout {
               Layout.fillWidth: true
+              spacing: 2
+
+              NText {
+                text: I18n.tr("battery.power-saving-mode")
+                pointSize: Style.fontSizeM
+                font.weight: Style.fontWeightBold
+                color: Color.mOnSurface
+                Layout.fillWidth: true
+              }
+
+              NText {
+                text: I18n.tr("battery.power-saving-summary", {
+                                "brightness": Settings.data.powerSaving.maxBrightnessPercent,
+                                "hz": Settings.data.powerSaving.targetRefreshRate
+                              })
+                pointSize: Style.fontSizeXS
+                color: Color.mOnSurfaceVariant
+                Layout.fillWidth: true
+              }
             }
 
             NIcon {
-              icon: PowerProfileService.noctaliaPerformanceMode ? "rocket" : "rocket-off"
+              icon: PowerProfileService.powerSavingMode ? "battery-eco" : "powersaver"
               pointSize: Style.fontSizeL
-              color: PowerProfileService.noctaliaPerformanceMode ? Color.mPrimary : Color.mOnSurfaceVariant
+              color: PowerProfileService.powerSavingMode ? Color.mPrimary : Color.mOnSurfaceVariant
             }
 
             NToggle {
-              checked: PowerProfileService.noctaliaPerformanceMode
-              onToggled: checked => PowerProfileService.noctaliaPerformanceMode = checked
+              checked: PowerProfileService.powerSavingMode
+              onToggled: checked => PowerProfileService.setPowerSaving(checked)
             }
           }
         }

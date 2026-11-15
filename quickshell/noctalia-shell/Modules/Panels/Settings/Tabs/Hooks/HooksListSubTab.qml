@@ -156,6 +156,34 @@ ColumnLayout {
                             })
   }
 
+  // Power Saving Mode Enabled Hook
+  HookRow {
+    label: I18n.tr("panels.hooks.power-saving-mode-enabled-label")
+    description: I18n.tr("panels.hooks.power-saving-mode-enabled-description")
+    value: Settings.data.hooks.powerSavingModeEnabled
+    onEditClicked: openEdit(label, description, I18n.tr("panels.hooks.power-saving-mode-enabled-placeholder"), value, newValue => {
+                              Settings.data.hooks.powerSavingModeEnabled = newValue;
+                              Settings.saveImmediate();
+                            }, val => {
+                              if (val)
+                              Quickshell.execDetached(["sh", "-lc", val]);
+                            })
+  }
+
+  // Power Saving Mode Disabled Hook
+  HookRow {
+    label: I18n.tr("panels.hooks.power-saving-mode-disabled-label")
+    description: I18n.tr("panels.hooks.power-saving-mode-disabled-description")
+    value: Settings.data.hooks.powerSavingModeDisabled
+    onEditClicked: openEdit(label, description, I18n.tr("panels.hooks.power-saving-mode-disabled-placeholder"), value, newValue => {
+                              Settings.data.hooks.powerSavingModeDisabled = newValue;
+                              Settings.saveImmediate();
+                            }, val => {
+                              if (val)
+                              Quickshell.execDetached(["sh", "-lc", val]);
+                            })
+  }
+
   // Session Hook
   HookRow {
     label: I18n.tr("panels.hooks.session-label")

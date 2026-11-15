@@ -4,6 +4,7 @@ import QtQuick 6.11
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Services.Power
 
 Singleton {
   id: root
@@ -12,6 +13,8 @@ Singleton {
   readonly property list<Monitor> monitors: variants.instances
   property bool appleDisplayPresent: false
   property list<var> availableBacklightDevices: []
+  readonly property real ecoMaxBrightness: Math.max(0.05, Math.min(1.0, (Settings.data.powerSaving?.maxBrightnessPercent ?? 50) / 100.0))
+  readonly property real maxAllowedBrightness: PowerProfileService.powerSavingMode ? ecoMaxBrightness : 1.0
 
   function getMonitorForScreen(screen: ShellScreen): var {
     return monitors.find(m => m.modelData === screen);
@@ -42,6 +45,101 @@ Singleton {
 
   function setBrightness(value: real): void {
     monitors.forEach(m => m.setBrightnessDebounced(value));
+  }
+
+  function applyPowerSavingCap(enabled: bool): void {
+    syncPowerModeBrightness();
+  }
+
+  // Compute smooth transition duration in ms scaled by brightness delta
+  function rampDurationFor(fromValue: real, toValue: real, fastDown: bool): int {
+    const from = isNaN(fromValue) ? toValue : fromValue;
+    const delta = Math.abs(toValue - from);
+    if (delta < 0.01) {
+      return 0;
+    }
+    if (toValue > from) {
+      return Math.max(450, Math.round(450 + delta * 1850));
+    }
+    // Keep Eco clamp fade-down under HooksService's 380ms debounce so shell hook doesn't clip it mid-ramp
+    return fastDown ? 300 : Math.max(350, Math.round(250 + delta * 750));
+  }
+
+  // Synchronize monitor brightness across Balanced, Performance (100%), and Power Saving (<=cap)
+  function syncPowerModeBrightness(): void {
+    const perfOn = PowerProfileService.noctaliaPerformanceMode;
+    const ecoOn = PowerProfileService.powerSavingMode;
+    const cap = root.ecoMaxBrightness;
+
+    monitors.forEach(m => {
+                       if (!m || !m.brightnessControlAvailable)
+                       return;
+
+                       const currentTarget = (m.rampTimer.running && !isNaN(m.rampTargetValue)) ? m.rampTargetValue : m.brightness;
+
+                       if (perfOn) {
+                         let baseline = m.prePerformanceBrightness;
+                         if (isNaN(baseline)) {
+                           baseline = !isNaN(m.prePowerSavingBrightness) ? m.prePowerSavingBrightness : currentTarget;
+                         }
+                         m.prePowerSavingBrightness = NaN;
+                         m.prePerformanceBrightness = baseline;
+                         if (currentTarget < 0.995) {
+                           m.animateBrightnessTo(1.0, root.rampDurationFor(m.brightness, 1.0, false));
+                         }
+                       } else if (ecoOn) {
+                         let effective = currentTarget;
+                         if (!isNaN(m.prePerformanceBrightness)) {
+                           effective = m.prePerformanceBrightness;
+                           m.prePerformanceBrightness = NaN;
+                         }
+                         if (effective > cap + 0.005) {
+                           if (isNaN(m.prePowerSavingBrightness)) {
+                             m.prePowerSavingBrightness = effective;
+                           }
+                           m.animateBrightnessTo(cap, root.rampDurationFor(m.brightness, cap, true));
+                         } else {
+                           m.prePowerSavingBrightness = NaN;
+                           if (Math.abs(currentTarget - effective) > 0.005) {
+                             m.animateBrightnessTo(effective, root.rampDurationFor(m.brightness, effective, effective < m.brightness));
+                           }
+                         }
+                       } else {
+                         if (!isNaN(m.prePerformanceBrightness)) {
+                           const prevPerf = m.prePerformanceBrightness;
+                           m.prePerformanceBrightness = NaN;
+                           if (currentTarget >= 0.98 && Math.abs(prevPerf - currentTarget) > 0.005) {
+                             m.animateBrightnessTo(prevPerf, root.rampDurationFor(m.brightness, prevPerf, false));
+                           }
+                         }
+                         if (!isNaN(m.prePowerSavingBrightness)) {
+                           const prevEco = m.prePowerSavingBrightness;
+                           m.prePowerSavingBrightness = NaN;
+                           if (currentTarget >= cap - 0.02 && Math.abs(prevEco - currentTarget) > 0.005) {
+                             m.animateBrightnessTo(prevEco, root.rampDurationFor(m.brightness, prevEco, false));
+                           }
+                         }
+                       }
+                     });
+  }
+
+  Connections {
+    target: PowerProfileService
+    function onPowerSavingModeChanged() {
+      Qt.callLater(root.syncPowerModeBrightness);
+    }
+    function onNoctaliaPerformanceModeChanged() {
+      Qt.callLater(root.syncPowerModeBrightness);
+    }
+  }
+
+  Connections {
+    target: Settings.data.powerSaving
+    function onMaxBrightnessPercentChanged() {
+      if (PowerProfileService.powerSavingMode) {
+        Qt.callLater(root.syncPowerModeBrightness);
+      }
+    }
   }
 
   function getDetectedDisplays(): list<var> {
@@ -281,6 +379,13 @@ Singleton {
     property real brightness
     property real lastBrightness: 0
     property real queuedBrightness: NaN
+    property real prePowerSavingBrightness: NaN
+    property real prePerformanceBrightness: NaN
+    property real rampStartValue: NaN
+    property real rampTargetValue: NaN
+    property double rampStartTime: 0
+    property int rampDurationMs: 1500
+    property int lastRampedRaw: -1
     property bool commandRunning: false
 
     // For internal displays - store the backlight device path
@@ -334,6 +439,14 @@ Singleton {
             }
           }
 
+          // Clamp external increases when power saving mode caps max brightness
+          if (!isNaN(newBrightness) && PowerProfileService.powerSavingMode && !monitor.initInProgress && !monitor.rampTimer.running && newBrightness > root.maxAllowedBrightness + 0.005) {
+            if (!monitor.commandRunning && isNaN(monitor.queuedBrightness)) {
+              monitor.setBrightness(root.maxAllowedBrightness);
+            }
+            return;
+          }
+
           // Update if we got a valid brightness value
           if (!isNaN(newBrightness) && (Math.abs(newBrightness - monitor.brightness) > 0.001 || monitor.brightness === 0)) {
             monitor.brightness = newBrightness;
@@ -349,11 +462,14 @@ Singleton {
       stdout: StdioCollector {}
       onExited: (exitCode, exitStatus) => {
         monitor.commandRunning = false;
-        // If there's a queued brightness change, process it now
-        if (!isNaN(monitor.queuedBrightness)) {
+        // Let debounce timer flush queuedBrightness when active so we don't clobber debounced user input
+        if (!timer.running && !isNaN(monitor.queuedBrightness)) {
           Qt.callLater(() => {
-                         monitor.setBrightness(monitor.queuedBrightness);
-                         monitor.queuedBrightness = NaN;
+                         if (!timer.running && !monitor.commandRunning && !isNaN(monitor.queuedBrightness)) {
+                           const next = monitor.queuedBrightness;
+                           monitor.queuedBrightness = NaN;
+                           monitor.setBrightness(next);
+                         }
                        });
         }
       }
@@ -456,14 +572,95 @@ Singleton {
       interval: monitor.isDdc ? 250 : 33
       onTriggered: {
         if (!isNaN(monitor.queuedBrightness)) {
-          monitor.setBrightness(monitor.queuedBrightness);
+          const next = monitor.queuedBrightness;
           monitor.queuedBrightness = NaN;
+          monitor.setBrightness(next);
         }
       }
     }
 
+    // Timer for smooth gradual brightness transitions
+    readonly property Timer rampTimer: Timer {
+      interval: monitor.isDdc ? 250 : 16
+      repeat: true
+      onTriggered: {
+        if (isNaN(monitor.rampTargetValue) || isNaN(monitor.rampStartValue) || monitor.rampDurationMs <= 0) {
+          monitor.stopBrightnessRamp();
+          return;
+        }
+        // Wait for any in-flight command so we never queue stale ramp values
+        if (monitor.commandRunning) {
+          return;
+        }
+
+        const elapsed = Date.now() - monitor.rampStartTime;
+        const t = Math.max(0.0, Math.min(1.0, elapsed / monitor.rampDurationMs));
+        const eased = t * t * (3.0 - 2.0 * t);
+        const target = monitor.rampTargetValue;
+        const nextVal = monitor.rampStartValue + (target - monitor.rampStartValue) * eased;
+
+        if (t >= 1.0) {
+          monitor.stopBrightnessRamp();
+          monitor.applyBrightnessImmediate(target, true);
+          return;
+        }
+
+        if (!monitor.isDdc && !monitor.isAppleDisplay && monitor.maxBrightness > 100) {
+          const nextRaw = Math.round(nextVal * monitor.maxBrightness);
+          if (nextRaw === monitor.lastRampedRaw) {
+            return;
+          }
+          monitor.lastRampedRaw = nextRaw;
+        }
+        monitor.applyBrightnessImmediate(nextVal, true);
+      }
+    }
+
+    function stopBrightnessRamp(): void {
+      if (rampTimer.running) {
+        rampTimer.stop();
+      }
+      monitor.rampStartValue = NaN;
+      monitor.rampTargetValue = NaN;
+      monitor.rampStartTime = 0;
+      monitor.lastRampedRaw = -1;
+    }
+
+    function animateBrightnessTo(value: real, durationMs: int): void {
+      const target = monitor.clampTarget(value);
+      if (monitor.isDdc || !monitor.brightnessControlAvailable) {
+        monitor.setBrightness(target);
+        return;
+      }
+
+      const start = monitor.brightness;
+      if (isNaN(start) || Math.abs(target - start) < 0.01 || durationMs <= 0) {
+        monitor.setBrightness(target);
+        return;
+      }
+
+      if (rampTimer.running && !isNaN(monitor.rampTargetValue) && Math.abs(monitor.rampTargetValue - target) < 0.002) {
+        return;
+      }
+
+      timer.stop();
+      monitor.queuedBrightness = NaN;
+      monitor.rampStartValue = start;
+      monitor.rampTargetValue = target;
+      monitor.rampStartTime = Date.now();
+      monitor.rampDurationMs = durationMs;
+      monitor.lastRampedRaw = -1;
+      rampTimer.start();
+    }
+
+    function clampTarget(value: real): real {
+      var min = Settings.data.brightness.enforceMinimum && isDdc ? 0.01 : 0;
+      return Math.max(min, Math.min(root.maxAllowedBrightness, value));
+    }
+
     function setBrightnessDebounced(value: real): void {
-      monitor.queuedBrightness = value;
+      monitor.stopBrightnessRamp();
+      monitor.queuedBrightness = monitor.clampTarget(value);
       timer.start();
     }
 
@@ -478,8 +675,17 @@ Singleton {
     }
 
     function setBrightness(value: real): void {
-      var min = Settings.data.brightness.enforceMinimum && isDdc ? 0.01 : 0;
-      value = Math.max(min, Math.min(1, value));
+      monitor.stopBrightnessRamp();
+      monitor.applyBrightnessImmediate(value, false);
+    }
+
+    function applyBrightnessImmediate(value: real, skipEcoCap: bool): void {
+      if (skipEcoCap) {
+        var minPhys = Settings.data.brightness.enforceMinimum && isDdc ? 0.01 : 0;
+        value = Math.max(minPhys, Math.min(1.0, value));
+      } else {
+        value = monitor.clampTarget(value);
+      }
       var rounded = Math.round(value * 100);
 
       // Always update internal value and trigger UI feedback immediately
@@ -514,14 +720,24 @@ Singleton {
                        setBrightnessProc.running = true;
                      });
       } else if (!isDdc) {
+        var useRaw = monitor.maxBrightness > 100;
+        var rawTarget = useRaw ? Math.round(value * monitor.maxBrightness) : rounded;
+        if (Settings.data.brightness.enforceMinimum && value > 0) {
+          rawTarget = Math.max(1, rawTarget);
+        }
+        var targetArg = useRaw ? String(rawTarget) : (rounded + "%");
         monitor.commandRunning = true;
         monitor.ignoreNextChange = true;
         var setMin = Settings.data.brightness.enforceMinimum ? "-n" : "";
         var backlightDeviceName = root.getBacklightDeviceName(monitor.backlightDevice);
         if (backlightDeviceName !== "") {
-          setBrightnessProc.command = ["brightnessctl", "-d", backlightDeviceName, "s", rounded + "%", setMin];
+          setBrightnessProc.command = setMin !== ""
+              ? ["brightnessctl", "-d", backlightDeviceName, "s", targetArg, setMin]
+              : ["brightnessctl", "-d", backlightDeviceName, "s", targetArg];
         } else {
-          setBrightnessProc.command = ["brightnessctl", "s", rounded + "%", setMin];
+          setBrightnessProc.command = setMin !== ""
+              ? ["brightnessctl", "s", targetArg, setMin]
+              : ["brightnessctl", "s", targetArg];
         }
         setBrightnessProc.running = true;
       }

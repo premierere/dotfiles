@@ -189,13 +189,15 @@ SmartPanel {
                   stepSize: 0.01
                   enabled: panelContent.globalBrightnessCapableMonitors > 0
                   onMoved: value => {
-                             panelContent.globalBrightness = value;
-                             panelContent.applyGlobalBrightness(value);
+                             const clamped = Math.min(BrightnessService.maxAllowedBrightness, value);
+                             panelContent.globalBrightness = clamped;
+                             panelContent.applyGlobalBrightness(clamped);
                            }
                   onPressedChanged: (pressed, value) => {
+                                      const clamped = Math.min(BrightnessService.maxAllowedBrightness, value);
                                       panelContent.globalBrightnessChanging = pressed;
-                                      panelContent.globalBrightness = value;
-                                      panelContent.applyGlobalBrightness(value);
+                                      panelContent.globalBrightness = clamped;
+                                      panelContent.applyGlobalBrightness(clamped);
                                     }
                   Layout.fillWidth: true
                   text: ""
@@ -263,12 +265,16 @@ SmartPanel {
                     enabled: brightnessMonitor ? brightnessMonitor.brightnessControlAvailable : false
                     onMoved: value => {
                                if (brightnessMonitor && brightnessMonitor.brightnessControlAvailable) {
-                                 brightnessMonitor.setBrightness(value);
+                                 const clamped = Math.min(BrightnessService.maxAllowedBrightness, value);
+                                 brightnessSlider.value = clamped;
+                                 brightnessMonitor.setBrightness(clamped);
                                }
                              }
                     onPressedChanged: (pressed, value) => {
                                         if (brightnessMonitor && brightnessMonitor.brightnessControlAvailable) {
-                                          brightnessMonitor.setBrightness(value);
+                                          const clamped = Math.min(BrightnessService.maxAllowedBrightness, value);
+                                          brightnessSlider.value = clamped;
+                                          brightnessMonitor.setBrightness(clamped);
                                         }
                                       }
                     Layout.fillWidth: true
