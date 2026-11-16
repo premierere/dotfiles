@@ -3,7 +3,8 @@ set -euo pipefail
 
 DIR="${1:-up}"
 STEP_PCT="${2:-10}"
-ACTIVE_FILE="/run/user/$(id -u)/noctalia-power-saving.active"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+ACTIVE_FILE="${RUNTIME_DIR}/noctalia-power-saving.active"
 
 MAX_PCT=100
 if [ -f "$ACTIVE_FILE" ]; then

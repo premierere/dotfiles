@@ -3,8 +3,11 @@ set -euo pipefail
 
 ACTION="${1:-status}"
 UID_NUM="$(id -u)"
-RUNTIME_DIR="/run/user/${UID_NUM}"
-mkdir -p "$RUNTIME_DIR"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/${UID_NUM}}"
+if [ ! -d "$RUNTIME_DIR" ] && ! mkdir -p "$RUNTIME_DIR" 2>/dev/null; then
+    RUNTIME_DIR="/tmp/noctalia-runtime-${UID_NUM}"
+    mkdir -p "$RUNTIME_DIR"
+fi
 
 LOCK_FILE="${RUNTIME_DIR}/noctalia-power-mode.lock"
 STATE_FILE="${RUNTIME_DIR}/noctalia-power-saving.state"

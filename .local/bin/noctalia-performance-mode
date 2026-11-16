@@ -140,14 +140,20 @@ set_brightness_max() {
   fi
 }
 
-LOCK_FILE="/run/user/$(id -u)/noctalia-power-mode.lock"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+if [ ! -d "$RUNTIME_DIR" ] && ! mkdir -p "$RUNTIME_DIR" 2>/dev/null; then
+  RUNTIME_DIR="/tmp/noctalia-runtime-$(id -u)"
+  mkdir -p "$RUNTIME_DIR"
+fi
+
+LOCK_FILE="$RUNTIME_DIR/noctalia-power-mode.lock"
 exec 200>"$LOCK_FILE"
 flock -x 200
 
 case "$action" in
   on)
     # Clear any stale power-saving marker/clocks if transitioning directly to performance
-    rm -f "/run/user/$(id -u)/noctalia-power-saving.active" "/run/user/$(id -u)/noctalia-power-saving.state"
+    rm -f "$RUNTIME_DIR/noctalia-power-saving.active" "$RUNTIME_DIR/noctalia-power-saving.state"
     set_fan 0
     set_igpu performance
     set_dgpu performance
