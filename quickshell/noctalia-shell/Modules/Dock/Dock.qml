@@ -86,10 +86,10 @@ Loader {
       readonly property bool exclusive: displayMode === "exclusive"
       readonly property bool isAttachedMode: Settings.data.dock.dockType === "attached"
       readonly property int hideDelay: 500
-      readonly property int showDelay: 100
+      readonly property int showDelay: 60
       readonly property int hideAnimationDuration: Math.max(0, Math.round(Style.animationFast / (Settings.data.dock.animationSpeed || 1.0)))
       readonly property int showAnimationDuration: Math.max(0, Math.round(Style.animationFast / (Settings.data.dock.animationSpeed || 1.0)))
-      readonly property int peekThickness: 1
+      readonly property int peekThickness: 2
       readonly property int indicatorThickness: Settings.data.dock.indicatorThickness || 3
       readonly property string indicatorColorKey: Settings.data.dock.indicatorColor || "primary"
       readonly property real indicatorOpacity: Settings.data.dock.indicatorOpacity !== undefined ? Settings.data.dock.indicatorOpacity : 0.6
@@ -124,6 +124,28 @@ Loader {
         const edgeSize = isVertical ? Math.round(modelData?.height || maxHeight) : Math.round(modelData?.width || maxWidth);
         const minLength = Math.max(1, Math.round(edgeSize * (Settings.data.dock.showDockIndicator ? 0.1 : 0.25)));
         return Math.max(minLength, dockIndicatorLength);
+      }
+      // Full-edge hover trigger region so flicking anywhere along the dock's screen edge reveals the dock
+      readonly property int peekHoverOffsetX: {
+        if (isVertical)
+          return 0;
+        const barStart = (barIsVertical && barPosition === "left") ? ((barIsFramed ? 0 : barMarginH) + barHeight) : (barIsFramed ? Settings.data.bar.frameThickness : 0);
+        return Math.max(0, Math.round(barStart));
+      }
+      readonly property int peekHoverOffsetY: {
+        if (!isVertical)
+          return 0;
+        const barStart = (!barIsVertical && barPosition === "top") ? ((barIsFramed ? 0 : barMarginV) + barHeight) : (barIsFramed ? Settings.data.bar.frameThickness : 0);
+        return Math.max(0, Math.round(barStart));
+      }
+      readonly property int peekHoverLength: {
+        const edgeSize = isVertical ? Math.round(modelData?.height || maxHeight) : Math.round(modelData?.width || maxWidth);
+        if (isVertical) {
+          const endReserve = (!barIsVertical && barPosition === "bottom") ? ((barIsFramed ? 0 : barMarginV) + barHeight) : (barIsFramed ? Settings.data.bar.frameThickness : 0);
+          return Math.max(peekEdgeLength, edgeSize - peekHoverOffsetY - Math.round(endReserve));
+        }
+        const endReserve = (barIsVertical && barPosition === "right") ? ((barIsFramed ? 0 : barMarginH) + barHeight) : (barIsFramed ? Settings.data.bar.frameThickness : 0);
+        return Math.max(peekEdgeLength, edgeSize - peekHoverOffsetX - Math.round(endReserve));
       }
       readonly property int peekCenterOffsetX: {
         if (isVertical)
@@ -717,15 +739,15 @@ Loader {
           focusable: false
           color: "transparent"
 
-          margins.top: peekCenterOffsetY
-          margins.left: peekCenterOffsetX
+          margins.top: peekHoverOffsetY
+          margins.left: peekHoverOffsetX
 
           WlrLayershell.namespace: "noctalia-dock-peek-" + (screen?.name || "unknown")
           WlrLayershell.layer: WlrLayer.Overlay
           WlrLayershell.exclusionMode: ExclusionMode.Ignore
-          // Larger peek area when bar is at same edge, normal 1px otherwise
-          implicitHeight: isVertical ? peekEdgeLength : peekThickness
-          implicitWidth: isVertical ? peekThickness : peekEdgeLength
+          // Cover the full free edge so flicking anywhere along the edge opens the dock
+          implicitHeight: isVertical ? peekHoverLength : peekThickness
+          implicitWidth: isVertical ? peekThickness : peekHoverLength
 
           MouseArea {
             id: peekArea

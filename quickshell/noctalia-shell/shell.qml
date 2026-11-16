@@ -137,6 +137,7 @@ ShellRoot {
       ToastOverlay {}
       OSD {}
       WorkspaceFocusOSD {}
+      ScreenHotCorners {}
 
       // Launcher overlay window (for overlay layer mode)
       Loader {
