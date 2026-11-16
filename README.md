@@ -63,9 +63,10 @@ To install all required packages (Pacman & AUR), install fonts, and deploy all d
 ```
 
 **Options:**
-- `./restore.sh`: Full installation (checks/installs packages, fonts, and configs).
-- `./restore.sh --skip-packages` (or `-s`): Restore configs and fonts without checking packages.
-- `./restore.sh --packages-only` (or `-p`): Only install required packages.
+- `./restore.sh`: Full installation (checks/installs packages, auto-detects or lets you choose a login manager if missing, restores fonts & configs).
+- `./restore.sh --skip-packages` (or `-s`): Restore configs and fonts without checking packages or login manager.
+- `./restore.sh --packages-only` (or `-p`): Only install required packages and login manager.
+- `./restore.sh --login-manager=<name>`: Pre-select login manager if none is installed (`ly`, `sddm`, `gdm`, `tuigreet`, `lightdm`, `skip`).
 
 ### 2. Backup updates
 To sync all current machine configurations into this repo:

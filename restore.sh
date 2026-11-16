@@ -52,6 +52,7 @@ AUR_PKGS=(
 
 SKIP_PACKAGES=false
 PACKAGES_ONLY=false
+LOGIN_MANAGER_CHOICE=""
 
 for arg in "$@"; do
     case "$arg" in
@@ -61,27 +62,46 @@ for arg in "$@"; do
         --packages-only|-p)
             PACKAGES_ONLY=true
             ;;
+        --login-manager=*)
+            LOGIN_MANAGER_CHOICE="${arg#*=}"
+            ;;
         --help|-h)
             echo "Usage: ./restore.sh [options]"
             echo "Options:"
-            echo "  (none)              Install missing packages and restore all configurations"
-            echo "  --skip-packages, -s Only restore configurations (skip package installation)"
-            echo "  --packages-only, -p Only install required packages"
-            echo "  --help, -h          Show this help message"
+            echo "  (none)                  Install missing packages, setup login manager if absent, and restore configs"
+            echo "  --skip-packages, -s     Only restore configurations (skip package & login manager installation)"
+            echo "  --packages-only, -p     Only install required packages and login manager"
+            echo "  --login-manager=<name>  Pre-select login manager if none exists (ly|sddm|gdm|tuigreet|lightdm|skip)"
+            echo "  --help, -h              Show this help message"
             exit 0
             ;;
     esac
 done
 
+get_aur_helper() {
+    [ "$(id -u)" -eq 0 ] && return 0
+    if command -v paru &>/dev/null; then
+        echo "paru"
+    elif command -v yay &>/dev/null; then
+        echo "yay"
+    fi
+}
+
+install_repo_packages() {
+    local aur_helper
+    aur_helper="$(get_aur_helper)"
+    if [ -n "$aur_helper" ]; then
+        "$aur_helper" -S --needed --noconfirm "$@"
+    else
+        $SUDO pacman -S --needed --noconfirm "$@"
+    fi
+}
+
 install_packages() {
     echo "=== 1. Checking & Installing Required Packages ==="
 
-    local aur_helper=""
-    if command -v paru &>/dev/null; then
-        aur_helper="paru"
-    elif command -v yay &>/dev/null; then
-        aur_helper="yay"
-    fi
+    local aur_helper
+    aur_helper="$(get_aur_helper)"
 
     # 1. Official repo packages
     local to_install=()
@@ -93,11 +113,7 @@ install_packages() {
 
     if [ ${#to_install[@]} -gt 0 ]; then
         echo "Installing missing official packages: ${to_install[*]}"
-        if [ -n "$aur_helper" ]; then
-            "$aur_helper" -S --needed --noconfirm "${to_install[@]}"
-        else
-            $SUDO pacman -S --needed --noconfirm "${to_install[@]}"
-        fi
+        install_repo_packages "${to_install[@]}"
     else
         echo "✓ All official repository packages are already installed."
     fi
@@ -119,9 +135,7 @@ install_packages() {
             if git clone https://aur.archlinux.org/paru-bin.git "$tmp_paru/paru-bin"; then
                 (cd "$tmp_paru/paru-bin" && makepkg -si --noconfirm) || true
                 rm -rf "$tmp_paru"
-                if command -v paru &>/dev/null; then
-                    aur_helper="paru"
-                fi
+                aur_helper="$(get_aur_helper)"
             fi
         fi
 
@@ -135,6 +149,149 @@ install_packages() {
     else
         echo "✓ All AUR packages are already installed."
     fi
+}
+
+detect_login_manager() {
+    # 1. Check active/enabled systemd display manager units first
+    if [ -L /etc/systemd/system/display-manager.service ]; then
+        local target
+        target="$(basename "$(readlink -f /etc/systemd/system/display-manager.service)" .service)"
+        echo "$target"
+        return 0
+    fi
+
+    local dm_units=(
+        gdm.service
+        sddm.service
+        lightdm.service
+        greetd.service
+        plasmalogin.service
+        ly.service
+        ly@tty1.service
+        ly@tty2.service
+        lxdm.service
+        cosmic-greeter.service
+        lemurs.service
+        emptty.service
+    )
+    local unit
+    for unit in "${dm_units[@]}"; do
+        if systemctl is-enabled "$unit" &>/dev/null; then
+            echo "${unit%.service}"
+            return 0
+        fi
+    done
+
+    # 2. Fall back to installed login manager packages (e.g., gdm, sddm, ly, greetd, ...)
+    local dm_pkgs=(
+        gdm
+        sddm
+        plasma-login-manager
+        lightdm
+        ly
+        greetd
+        cosmic-greeter
+        lxdm
+        lemurs
+        emptty
+        slim
+        xdm
+    )
+    local pkg
+    for pkg in "${dm_pkgs[@]}"; do
+        if pacman -Qq "$pkg" &>/dev/null; then
+            echo "$pkg"
+            return 0
+        fi
+    done
+
+    return 1
+}
+
+configure_greetd_tuigreet() {
+    if [ -f /etc/greetd/config.toml ] && [ ! -f /etc/greetd/config.toml.bak ]; then
+        $SUDO cp -p /etc/greetd/config.toml /etc/greetd/config.toml.bak
+    fi
+    $SUDO mkdir -p /etc/greetd
+    $SUDO tee /etc/greetd/config.toml >/dev/null <<'GREETD_EOF'
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --remember --cmd niri-session"
+user = "greeter"
+GREETD_EOF
+}
+
+setup_login_manager() {
+    echo "=== Checking Login Manager ==="
+    local detected_dm
+    if detected_dm="$(detect_login_manager)"; then
+        echo "✓ Detected existing login manager ($detected_dm). Skipping installation."
+        return 0
+    fi
+
+    local choice="$LOGIN_MANAGER_CHOICE"
+    if [ -z "$choice" ]; then
+        if [ ! -t 0 ]; then
+            echo "⚠️ No login manager detected and no interactive TTY available. Skipping."
+            echo "   Re-run interactively or pass --login-manager=<ly|sddm|gdm|tuigreet|lightdm|skip>."
+            return 0
+        fi
+
+        echo "No login manager detected on this system."
+        echo "Choose a login manager to install and enable for Niri:"
+        echo "  1) ly                - Lightweight TUI login manager (fast, minimal) [Recommended]"
+        echo "  2) sddm              - Qt/QML graphical display manager"
+        echo "  3) gdm               - GNOME Display Manager"
+        echo "  4) greetd + tuigreet - Console greeter pre-configured for niri-session"
+        echo "  5) lightdm           - Lightweight GTK display manager"
+        echo "  6) Skip              - Launch Niri manually from TTY using 'niri-session'"
+        printf "Enter choice [1-6] (default: 1): "
+        read -r choice || choice=""
+        choice="${choice:-1}"
+    fi
+
+    case "$choice" in
+        1|ly)
+            echo "Installing and enabling ly..."
+            install_repo_packages ly
+            $SUDO systemctl disable getty@tty2.service 2>/dev/null || true
+            $SUDO systemctl enable ly@tty2.service
+            echo "✓ ly enabled on tty2 (ly@tty2.service)."
+            ;;
+        2|sddm)
+            echo "Installing and enabling sddm..."
+            install_repo_packages sddm
+            $SUDO systemctl enable sddm.service
+            echo "✓ sddm enabled (sddm.service)."
+            ;;
+        3|gdm)
+            echo "Installing and enabling gdm..."
+            install_repo_packages gdm
+            $SUDO systemctl enable gdm.service
+            echo "✓ gdm enabled (gdm.service)."
+            ;;
+        4|tuigreet|greetd)
+            echo "Installing and configuring greetd + greetd-tuigreet..."
+            install_repo_packages greetd greetd-tuigreet
+            configure_greetd_tuigreet
+            $SUDO systemctl enable greetd.service
+            echo "✓ greetd + tuigreet enabled (greetd.service)."
+            ;;
+        5|lightdm)
+            echo "Installing and enabling lightdm..."
+            install_repo_packages lightdm lightdm-gtk-greeter
+            $SUDO systemctl enable lightdm.service
+            echo "✓ lightdm enabled (lightdm.service)."
+            ;;
+        6|skip|Skip|none|no|n)
+            echo "Skipping login manager installation. After reboot/login on TTY, run 'niri-session'."
+            ;;
+        *)
+            echo "⚠️ Unrecognized choice '$choice'; skipping login manager installation."
+            ;;
+    esac
 }
 
 install_fonts() {
@@ -191,16 +348,28 @@ restore_configs() {
         $SUDO rsync -av "$DOTFILES_DIR/quickshell/noctalia-shell/" "/etc/xdg/quickshell/noctalia-shell/"
     fi
 
+    # Ensure system-wide wrappers required by Niri startup & keybinds are on PATH
+    if ! command -v noctalia-shell &>/dev/null; then
+        echo "Installing /usr/local/bin/noctalia-shell wrapper..."
+        printf '#!/bin/sh\nexec qs -c noctalia-shell "$@"\n' | $SUDO tee /usr/local/bin/noctalia-shell >/dev/null
+        $SUDO chmod +x /usr/local/bin/noctalia-shell
+    fi
+    if [ -x "$HOME/.local/bin/niri-toggle-desktop" ] && [ ! -e /usr/local/bin/niri-toggle-desktop ]; then
+        $SUDO ln -sf "$HOME/.local/bin/niri-toggle-desktop" /usr/local/bin/niri-toggle-desktop
+    fi
+
     install_fonts
 }
 
 if [ "$PACKAGES_ONLY" = true ]; then
     install_packages
+    setup_login_manager
     exit 0
 fi
 
 if [ "$SKIP_PACKAGES" = false ]; then
     install_packages
+    setup_login_manager
 fi
 
 restore_configs
