@@ -45,6 +45,22 @@ Singleton {
   }
 
   IpcHandler {
+    target: "windowSwitcher"
+    function next() {
+      WindowSwitcherService.step(1);
+    }
+    function prev() {
+      WindowSwitcherService.step(-1);
+    }
+    function confirm() {
+      WindowSwitcherService.confirm();
+    }
+    function cancel() {
+      WindowSwitcherService.cancel();
+    }
+  }
+
+  IpcHandler {
     target: "bar"
     function toggle() {
       BarService.toggleVisibility();

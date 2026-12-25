@@ -112,6 +112,7 @@ ShellRoot {
           PowerProfileService.init();
           HostService.init();
           BootLoaderService.init();
+          WindowSwitcherService.init();
           NotificationRulesService.init();
           GitHubService.init();
           SupporterService.init();
@@ -137,6 +138,7 @@ ShellRoot {
       ToastOverlay {}
       OSD {}
       WorkspaceFocusOSD {}
+      WindowSwitcher {}
       ScreenHotCorners {}
 
       // Launcher overlay window (for overlay layer mode)

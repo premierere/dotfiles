@@ -239,7 +239,10 @@ Item {
           floating: !!client.is_floating,
           minimized: !!client.is_minimized,
           x: client.x || 0,
-          y: client.y || 0
+          y: client.y || 0,
+          tagIdx: primaryTagId,
+          isUrgent: !!client.is_urgent,
+          isVisible: !!client.is_visible
         };
         const tlHandle = findToplevelHandle(client);
         if (tlHandle) {
@@ -269,7 +272,7 @@ Item {
         }
       }
 
-      const winSig = JSON.stringify(windowList.map(w => `${w.id}:${w.workspaceId}:${w.isFocused}:${w.title}:${w.appId}`));
+      const winSig = JSON.stringify(windowList.map(w => `${w.id}:${w.workspaceId}:${w.isFocused}:${w.isUrgent}:${w.isVisible}:${w.title}:${w.appId}`));
       if (winSig !== internal.lastWindowSignature) {
         internal.lastWindowSignature = winSig;
         root.windows = windowList;
@@ -389,7 +392,11 @@ Item {
 
   function focusWindow(window) {
     if (window && window.id !== undefined && window.id !== null) {
-      Quickshell.execDetached(["mmsg", "dispatch", "focusid," + window.id]);
+      if (window.tagIdx && window.isVisible === false) {
+        Quickshell.execDetached(["sh", "-c", "mmsg dispatch view," + window.tagIdx + ",0 && mmsg dispatch focusid client," + window.id]);
+      } else {
+        Quickshell.execDetached(["mmsg", "dispatch", "focusid", "client," + window.id]);
+      }
     } else if (window && window.handle && typeof window.handle.activate === "function") {
       window.handle.activate();
     } else if (window && window.workspaceId) {
