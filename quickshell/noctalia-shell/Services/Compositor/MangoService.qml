@@ -229,6 +229,7 @@ Item {
 
         const winObj = {
           id: client.id,
+          foreignToplevelId: client.foreign_toplevel_id || "",
           title: title,
           appId: appId,
           class: appId,
@@ -240,6 +241,8 @@ Item {
           minimized: !!client.is_minimized,
           x: client.x || 0,
           y: client.y || 0,
+          width: client.width || 0,
+          height: client.height || 0,
           tagIdx: primaryTagId,
           isUrgent: !!client.is_urgent,
           isVisible: !!client.is_visible

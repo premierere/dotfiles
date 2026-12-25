@@ -51,10 +51,10 @@ Variants {
       right: true
     }
 
-    readonly property int cardWidth: 244
-    readonly property int cardHeight: 138
-    readonly property int cardSpacing: 14
-    readonly property int rowHeight: 152
+    readonly property int cardWidth: 288
+    readonly property int cardHeight: 176
+    readonly property int cardSpacing: 16
+    readonly property int rowHeight: 192
 
     function getAppIcon(appId) {
       if (!appId)
@@ -132,7 +132,7 @@ Variants {
         }
       }
 
-      // Android TV-style vertical workspace carousel + centered horizontal window carousel
+      // Android TV-style vertical workspace carousel + centered horizontal window preview carousel
       Item {
         id: stage
         anchors.fill: parent
@@ -159,15 +159,15 @@ Variants {
               const centerY = (stage.height - height) / 2;
               if (rowOffset === 0)
                 return centerY;
-              const step1 = 158;
-              const stepN = 112;
+              const step1 = 190;
+              const stepN = 136;
               if (rowOffset < 0)
                 return centerY - step1 - (absOffset - 1) * stepN;
               return centerY + step1 + (absOffset - 1) * stepN;
             }
 
             scale: isActiveRow ? 1.0 : (absOffset === 1 ? 0.72 : 0.54)
-            opacity: isActiveRow ? 1.0 : (absOffset === 1 ? 0.78 : (absOffset === 2 ? 0.30 : 0.0))
+            opacity: isActiveRow ? 1.0 : (absOffset === 1 ? 0.80 : (absOffset === 2 ? 0.32 : 0.0))
             visible: opacity > 0.01
             z: isActiveRow ? 10 : (5 - absOffset)
 
@@ -195,7 +195,7 @@ Variants {
               return n > 0 ? (n * switcherWindow.cardWidth + (n - 1) * switcherWindow.cardSpacing) : 0;
             }
 
-            // Workspace number pill just to the left of the strip (like 1, 2, 3 in the sketch)
+            // Workspace number badge to the left of the row strip
             Rectangle {
               width: 36
               height: 36
@@ -203,7 +203,7 @@ Variants {
               anchors.verticalCenter: cardStrip.verticalCenter
               anchors.right: cardStrip.left
               anchors.rightMargin: 18
-              color: rowItem.isActiveRow ? Color.mPrimary : Qt.alpha(Color.mSurfaceVariant, 0.88)
+              color: rowItem.isActiveRow ? Color.mPrimary : Qt.alpha(Color.mSurfaceVariant, 0.90)
               border.width: 1
               border.color: rowItem.isActiveRow ? Color.mPrimary : Qt.alpha(Color.mOutline, 0.45)
 
@@ -218,7 +218,7 @@ Variants {
               }
             }
 
-            // Horizontal slide strip: active card in the active row is always centered horizontally
+            // Horizontal slide strip: active preview in the active row is centered horizontally
             Row {
               id: cardStrip
               height: switcherWindow.cardHeight
@@ -250,20 +250,20 @@ Variants {
 
                   readonly property bool isSelected: rowItem.isActiveRow && (index === rowItem.activeCardIdx)
                   readonly property string iconSource: switcherWindow.getAppIcon(modelData.appId)
+                  readonly property string previewUrl: WindowSwitcherService.getPreviewUrl(modelData)
 
                   width: switcherWindow.cardWidth
                   height: switcherWindow.cardHeight
-                  radius: Style.radiusL
-                  scale: isSelected ? 1.06 : 0.98
+                  radius: 8
+                  clip: true
+                  scale: isSelected ? 1.07 : 0.98
                   z: isSelected ? 5 : 1
 
-                  color: isSelected
-                         ? Qt.alpha(Color.mSurface, 0.96)
-                         : Qt.alpha(Color.mSurfaceVariant, 0.92)
+                  color: Qt.alpha(Color.mSurface, 0.94)
                   border.width: isSelected ? 2.5 : 1
                   border.color: isSelected
                                 ? (modelData.isUrgent ? Color.mError : Color.mPrimary)
-                                : Qt.alpha(Color.mOutline, 0.30)
+                                : Qt.alpha(Color.mOutline, 0.35)
 
                   Behavior on scale {
                     NumberAnimation {
@@ -277,30 +277,79 @@ Variants {
                     }
                   }
 
-                  // Subtle active glow accent bar at bottom of selected card
-                  Rectangle {
-                    visible: card.isSelected
-                    anchors.bottom: parent.bottom
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.bottomMargin: 6
-                    width: 48
-                    height: 3
-                    radius: 2
-                    color: card.modelData.isUrgent ? Color.mError : Color.mPrimary
+                  // Live window thumbnail area (top) + compact footer bar (bottom)
+                  Item {
+                    id: previewContainer
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: footerBar.top
+                    anchors.margins: card.isSelected ? 2.5 : 1
+                    anchors.bottomMargin: 0
+                    clip: true
+
+                    Rectangle {
+                      anchors.fill: parent
+                      color: Qt.alpha(Color.mSurfaceVariant, 0.55)
+                    }
+
+                    // Captured Wayland toplevel thumbnail (works across all tags/workspaces)
+                    NImageRounded {
+                      id: livePreview
+                      anchors.fill: parent
+                      anchors.margins: 4
+                      radius: 6
+                      imagePath: card.previewUrl
+                      imageFillMode: Image.PreserveAspectFit
+                    }
+
+                    // Fallback app icon shown briefly until preview BMP finishes capturing/loading
+                    Item {
+                      anchors.fill: parent
+                      visible: !card.previewUrl || livePreview.status !== Image.Ready
+
+                      IconImage {
+                        width: 44
+                        height: 44
+                        anchors.centerIn: parent
+                        visible: card.iconSource !== ""
+                        source: card.iconSource
+                        asynchronous: true
+                        smooth: true
+                      }
+
+                      NIcon {
+                        anchors.centerIn: parent
+                        visible: card.iconSource === ""
+                        icon: "app-window"
+                        pointSize: 30
+                        applyUiScale: false
+                        color: card.isSelected ? Color.mPrimary : Color.mOnSurfaceVariant
+                      }
+                    }
                   }
 
-                  ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 14
-                    spacing: 10
+                  // Compact footer label with icon, window title, and workspace pill
+                  Rectangle {
+                    id: footerBar
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.leftMargin: card.isSelected ? 2.5 : 1
+                    anchors.rightMargin: card.isSelected ? 2.5 : 1
+                    anchors.bottomMargin: card.isSelected ? 2.5 : 1
+                    height: 30
+                    color: card.isSelected ? Qt.alpha(Color.mSurfaceVariant, 0.96) : Qt.alpha(Color.mSurface, 0.92)
 
                     RowLayout {
-                      Layout.fillWidth: true
-                      spacing: 10
+                      anchors.fill: parent
+                      anchors.leftMargin: 8
+                      anchors.rightMargin: 8
+                      spacing: 6
 
                       Item {
-                        Layout.preferredWidth: 34
-                        Layout.preferredHeight: 34
+                        Layout.preferredWidth: 16
+                        Layout.preferredHeight: 16
                         Layout.alignment: Qt.AlignVCenter
 
                         IconImage {
@@ -315,50 +364,40 @@ Variants {
                           anchors.centerIn: parent
                           visible: card.iconSource === ""
                           icon: "app-window"
-                          pointSize: 22
+                          pointSize: 12
                           applyUiScale: false
                           color: card.isSelected ? Color.mPrimary : Color.mOnSurfaceVariant
                         }
                       }
 
-                      ColumnLayout {
+                      NText {
                         Layout.fillWidth: true
-                        spacing: 1
+                        text: card.modelData.title || switcherWindow.getCleanName(card.modelData.appId, "")
+                        pointSize: 8.5
+                        family: "Google Sans Flex"
+                        font.weight: card.isSelected ? Style.fontWeightSemiBold : Style.fontWeightMedium
+                        elide: Text.ElideRight
+                        applyUiScale: false
+                        color: card.isSelected ? Color.mOnSurface : Color.mOnSurfaceVariant
+                      }
+
+                      Rectangle {
+                        Layout.preferredWidth: wsMiniText.implicitWidth + 10
+                        Layout.preferredHeight: 16
+                        radius: 4
+                        color: card.isSelected ? Color.mPrimary : Qt.alpha(Color.mOutline, 0.30)
 
                         NText {
-                          Layout.fillWidth: true
-                          text: switcherWindow.getCleanName(card.modelData.appId, card.modelData.title)
-                          pointSize: 11
+                          id: wsMiniText
+                          anchors.centerIn: parent
+                          text: "WS " + String(card.modelData.tagIdx)
+                          pointSize: 7
                           family: "Google Sans Flex"
-                          font.weight: Style.fontWeightSemiBold
-                          elide: Text.ElideRight
+                          font.weight: Style.fontWeightBold
                           applyUiScale: false
-                          color: card.isSelected ? Color.mOnSurface : Color.mOnSurfaceVariant
-                        }
-
-                        NText {
-                          Layout.fillWidth: true
-                          text: "Workspace " + String(card.modelData.tagIdx)
-                          pointSize: 8
-                          family: "Google Sans Flex"
-                          applyUiScale: false
-                          color: card.isSelected ? Color.mPrimary : Color.mOutline
+                          color: card.isSelected ? Color.mOnPrimary : Color.mOnSurfaceVariant
                         }
                       }
-                    }
-
-                    NText {
-                      Layout.fillWidth: true
-                      Layout.fillHeight: true
-                      text: card.modelData.title || switcherWindow.getCleanName(card.modelData.appId, "")
-                      pointSize: 9
-                      family: "Google Sans Flex"
-                      maximumLineCount: 2
-                      wrapMode: Text.WordWrap
-                      elide: Text.ElideRight
-                      verticalAlignment: Text.AlignTop
-                      applyUiScale: false
-                      color: card.isSelected ? Color.mOnSurfaceVariant : Qt.alpha(Color.mOnSurfaceVariant, 0.8)
                     }
                   }
 

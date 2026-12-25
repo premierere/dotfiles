@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick 6.11
 import Quickshell
+import Quickshell.Io
 import qs.Commons
 import qs.Services.Compositor
 
@@ -12,6 +13,11 @@ Singleton {
   property var windows: []
   property var workspaceGroups: []
   property int selectedIndex: 0
+  property var previewPaths: ({})
+  property int _captureRev: 0
+
+  readonly property string _captureScriptPath: Quickshell.shellDir + "/Scripts/python/capture-windows.py"
+  readonly property string _previewDir: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/noctalia-winpreviews"
 
   readonly property var selectedWindow: (active && selectedIndex >= 0 && selectedIndex < windows.length) ? windows[selectedIndex] : null
 
@@ -36,8 +42,46 @@ Singleton {
     return 0;
   }
 
+  Process {
+    id: captureProcess
+    running: false
+
+    stdout: SplitParser {
+      onRead: line => {
+        const trimmed = line.trim();
+        if (!trimmed)
+          return;
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (parsed && typeof parsed === "object") {
+            const merged = Object.assign({}, root.previewPaths, parsed);
+            root.previewPaths = merged;
+          }
+        } catch (e) {
+          Logger.w("WindowSwitcherService", "Failed to parse preview capture output:", e);
+        }
+      }
+    }
+  }
+
   function init() {
     // Initialization hook kept for symmetry with other UI singletons
+  }
+
+  function capturePreviews() {
+    if (captureProcess.running)
+      return;
+    _captureRev += 1;
+    captureProcess.command = ["python3", _captureScriptPath, _previewDir, String(_captureRev)];
+    captureProcess.running = true;
+  }
+
+  function getPreviewUrl(win) {
+    if (!win)
+      return "";
+    const fid = win.foreignToplevelId || "";
+    const path = fid ? (previewPaths[fid] || "") : "";
+    return path ? ("file://" + path) : "";
   }
 
   function _collectOrderedWindows() {
@@ -49,8 +93,10 @@ Singleton {
         continue;
 
       const tagIdx = (w.tagIdx !== undefined && w.tagIdx !== null) ? w.tagIdx : ((w.workspaceId || 1) % 100);
+
       list.push({
         id: w.id,
+        foreignToplevelId: w.foreignToplevelId || "",
         title: w.title || "",
         appId: w.appId || "",
         workspaceId: w.workspaceId,
@@ -98,6 +144,7 @@ Singleton {
       }
       currentGroup.windows.push({
         id: w.id,
+        foreignToplevelId: w.foreignToplevelId,
         title: w.title,
         appId: w.appId,
         workspaceId: w.workspaceId,
@@ -153,6 +200,7 @@ Singleton {
       }
 
       active = true;
+      capturePreviews();
       return;
     }
 
