@@ -219,66 +219,9 @@ Singleton {
   }
 
   function stepWorkspace(delta) {
+    if (!active || workspaceGroups.length <= 1)
+      return;
     const d = delta < 0 ? -1 : 1;
-
-    if (!active) {
-      if (!_openSession())
-        return;
-
-      let curTag = -1;
-      for (let i = 0; i < windows.length; i++) {
-        if (windows[i].isFocused) {
-          curTag = windows[i].tagIdx;
-          break;
-        }
-      }
-      if (curTag < 0) {
-        const curWs = CompositorService.getCurrentWorkspace();
-        curTag = curWs && curWs.idx !== undefined ? curWs.idx : 1;
-      }
-
-      let curGrpIdx = -1;
-      for (let i = 0; i < workspaceGroups.length; i++) {
-        if (workspaceGroups[i].tagIdx === curTag) {
-          curGrpIdx = i;
-          break;
-        }
-      }
-
-      let targetGroupIdx = 0;
-      if (workspaceGroups.length > 0) {
-        if (curGrpIdx >= 0) {
-          targetGroupIdx = (curGrpIdx + d + workspaceGroups.length) % workspaceGroups.length;
-        } else if (d > 0) {
-          const nextGrp = workspaceGroups.findIndex(g => g.tagIdx > curTag);
-          targetGroupIdx = nextGrp >= 0 ? nextGrp : 0;
-        } else {
-          let prevGrp = -1;
-          for (let i = workspaceGroups.length - 1; i >= 0; i--) {
-            if (workspaceGroups[i].tagIdx < curTag) {
-              prevGrp = i;
-              break;
-            }
-          }
-          targetGroupIdx = prevGrp >= 0 ? prevGrp : (workspaceGroups.length - 1);
-        }
-        selectedIndex = workspaceGroups[targetGroupIdx].startIndex;
-      }
-
-      active = true;
-      capturePreviews();
-      return;
-    }
-
-    if (workspaceGroups.length === 0) {
-      cancel();
-      return;
-    }
-    if (workspaceGroups.length === 1) {
-      selectedIndex = workspaceGroups[0].startIndex;
-      return;
-    }
-
     const nextGroupIdx = (activeGroupIndex + d + workspaceGroups.length) % workspaceGroups.length;
     selectedIndex = workspaceGroups[nextGroupIdx].startIndex;
   }
