@@ -1,6 +1,5 @@
 import QtQuick 6.11
 import Quickshell
-import Quickshell.DWL
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
@@ -31,259 +30,248 @@ Item {
   QtObject {
     id: internal
 
-    // Window-to-tag persistence: Map<UniqueID, TagID>
-    property var windowTagMap: ({})
-
-    // Window-to-output persistence: Map<UniqueID, OutputName>
-    property var windowOutputMap: ({})
-
-    // Toplevel-to-ID mapping: Map<ToplevelObject, UniqueID>
-    property var toplevelIdMap: new Map()
-    property int windowIdCounter: 0
-
-    // Output name to index mapping for unique workspace IDs
+    // Output name to stable numeric index mapping for unique workspace IDs
     property var outputIndices: ({})
     property int outputCounter: 0
 
-    // Monitor scales: Map<OutputName, scale>
-    property var monitorScales: ({})
+    // Monitor metadata & scales: Map<OutputName, { name, scale, width, height, x, y }>
+    property var monitorCache: ({})
 
-    // Window signature for change detection
+    // Signatures to avoid redundant signals
+    property string lastWorkspaceSignature: ""
     property string lastWindowSignature: ""
+    property string lastKeyboardLayout: ""
 
-    // Scale regex
-    readonly property var scalePattern: /^(\S+)\s+scale_factor\s+(\d+(?:\.\d+)?)$/
-
-                                        // Get all screen names mapped to their DwlIpcOutput
-                                        function getOutputMap() {
-                                          const map = {};
-                                          const screens = Quickshell.screens;
-                                          for (let i = 0; i < screens.length; i++) {
-                                            const name = screens[i].name;
-                                            const dwlOutput = DwlIpc.outputForName(name);
-                                            if (dwlOutput) {
-                                              map[name] = dwlOutput;
-                                            }
-                                          }
-                                          return map;
-                                        }
-
-    // ===== REBUILD WORKSPACES FROM DWL =====
-
-    function rebuildWorkspaces() {
-      if (!DwlIpc.available) {
-        return;
+    function ensureOutputIndex(outputName) {
+      if (!outputName) {
+        return 0;
       }
-
-      const outputMap = getOutputMap();
-      const workspaceList = [];
-
-      for (const outputName in outputMap) {
-        const output = outputMap[outputName];
-
-        // Assign stable index to output
-        if (internal.outputIndices[outputName] === undefined) {
-          internal.outputIndices[outputName] = internal.outputCounter++;
-        }
-        const outputIdx = internal.outputIndices[outputName];
-
-        // Track selected monitor and layout
-        if (output.active) {
-          root.selectedMonitor = outputName;
-          root.currentLayoutSymbol = output.layoutSymbol;
-        }
-
-        const tags = output.tags;
-        for (let ti = 0; ti < tags.length; ti++) {
-          const tag = tags[ti];
-          const tagId = tag.index + 1; // DwlTag.index is zero-based, our IDs are 1-based
-          const uniqueId = outputIdx * 100 + tagId;
-
-          workspaceList.push({
-                               id: uniqueId,
-                               idx: tagId,
-                               name: tagId.toString(),
-                               output: outputName,
-                               isActive: tag.active,
-                               isFocused: tag.active && output.active,
-                               isUrgent: tag.urgent,
-                               isOccupied: tag.clientCount > 0
-                             });
-        }
+      if (internal.outputIndices[outputName] === undefined) {
+        internal.outputIndices[outputName] = internal.outputCounter++;
       }
-
-      // Sort by unique ID
-      workspaceList.sort((a, b) => a.id - b.id);
-
-      root.workspaces.clear();
-      for (let k = 0; k < workspaceList.length; k++) {
-        root.workspaces.append(workspaceList[k]);
-      }
-
-      root.workspaceChanged();
+      return internal.outputIndices[outputName];
     }
 
-    // ===== UPDATE WINDOWS =====
+    function findToplevelHandle(client) {
+      if (!ToplevelManager.toplevels) {
+        return null;
+      }
+      const toplevels = ToplevelManager.toplevels.values || [];
+      const appId = client.appid || "";
+      const title = client.title || "";
+      const focused = !!client.is_focused;
 
-    function updateWindows() {
-      if (!ToplevelManager.toplevels || !DwlIpc.available) {
+      // Prefer exact match including activation state
+      for (let i = 0; i < toplevels.length; i++) {
+        const tl = toplevels[i];
+        if (!tl) {
+          continue;
+        }
+        const tlApp = tl.appId || tl.wayland?.appId || "";
+        const tlTitle = tl.title || tl.wayland?.title || "";
+        if (tlApp === appId && tlTitle === title && (!!tl.activated) === focused) {
+          return tl;
+        }
+      }
+
+      // Fallback match by appId + title
+      for (let i = 0; i < toplevels.length; i++) {
+        const tl = toplevels[i];
+        if (!tl) {
+          continue;
+        }
+        const tlApp = tl.appId || tl.wayland?.appId || "";
+        const tlTitle = tl.title || tl.wayland?.title || "";
+        if (tlApp === appId && tlTitle === title) {
+          return tl;
+        }
+      }
+
+      return null;
+    }
+
+    function handleMonitorsPayload(jsonLine) {
+      const trimmed = jsonLine.trim();
+      if (!trimmed) {
         return;
       }
 
-      const outputMap = getOutputMap();
-      const toplevels = ToplevelManager.toplevels.values;
-      const windowList = [];
-      let newFocusedIdx = -1;
-      const currentWindows = new Set();
-
-      // Build per-output state from DWL
-      // Map<outputName, { title, appId, activeTagId }>
-      // Always populated (activeTagId needed for visible-window inference),
-      // title/appId may be empty if no window is focused.
-      const outputState = {};
-      for (const outputName in outputMap) {
-        const output = outputMap[outputName];
-
-        // Find active tag for this output
-        let activeTagId = 1;
-        const tags = output.tags;
-        for (let ti = 0; ti < tags.length; ti++) {
-          if (tags[ti].active) {
-            activeTagId = tags[ti].index + 1;
-            break;
-          }
-        }
-
-        outputState[outputName] = {
-          title: output.title || "",
-          appId: output.appId || "",
-          activeTagId: activeTagId
-        };
-
-        // Ensure output index exists
-        if (internal.outputIndices[outputName] === undefined) {
-          internal.outputIndices[outputName] = internal.outputCounter++;
-        }
+      let payload;
+      try {
+        payload = JSON.parse(trimmed);
+      } catch (e) {
+        Logger.w("MangoService", "Failed to parse monitor JSON:", e);
+        return;
       }
 
-      for (let i = 0; i < toplevels.length; i++) {
-        const toplevel = toplevels[i];
-        if (!toplevel || toplevel.outliers) {
+      const monitors = payload.monitors;
+      if (!Array.isArray(monitors)) {
+        return;
+      }
+
+      const workspaceList = [];
+      const scalesMap = {};
+      let scalesChanged = false;
+
+      for (let i = 0; i < monitors.length; i++) {
+        const mon = monitors[i];
+        const outputName = mon.name || "";
+        if (!outputName) {
           continue;
         }
 
-        const appId = toplevel.appId || toplevel.wayland?.appId || "";
-        const title = toplevel.title || toplevel.wayland?.title || "";
-        const isFocused = toplevel.activated;
+        const outputIdx = ensureOutputIndex(outputName);
 
-        // Get or assign a stable ID
-        let windowId;
-        if (internal.toplevelIdMap.has(toplevel)) {
-          windowId = internal.toplevelIdMap.get(toplevel);
-        } else {
-          windowId = `win-${internal.windowIdCounter++}`;
-          internal.toplevelIdMap.set(toplevel, windowId);
-        }
+        if (mon.active) {
+          root.selectedMonitor = outputName;
+          root.currentLayoutSymbol = mon.layout_symbol || "";
 
-        currentWindows.add(windowId);
-
-        // Determine output
-        let outputName;
-
-        // Priority 1: Focused window matched to DWL output metadata
-        if (isFocused && (title || appId)) {
-          for (const oName in outputState) {
-            const os = outputState[oName];
-            if ((os.title || os.appId) && title === os.title && appId === os.appId) {
-              outputName = oName;
-              internal.windowOutputMap[windowId] = oName;
-              break;
+          if (mon.keyboardlayout && mon.keyboardlayout !== internal.lastKeyboardLayout) {
+            internal.lastKeyboardLayout = mon.keyboardlayout;
+            if (KeyboardLayoutService) {
+              KeyboardLayoutService.setCurrentLayout(mon.keyboardlayout);
             }
           }
         }
 
-        // Priority 2: Remembered output
-        if (!outputName && internal.windowOutputMap[windowId]) {
-          outputName = internal.windowOutputMap[windowId];
+        const scaleVal = (typeof mon.scale === "number" && mon.scale > 0) ? mon.scale : 1.0;
+        const prevMon = internal.monitorCache[outputName];
+        if (!prevMon || prevMon.scale !== scaleVal || prevMon.width !== mon.width || prevMon.height !== mon.height || prevMon.x !== mon.x || prevMon.y !== mon.y) {
+          scalesChanged = true;
         }
 
-        // Priority 3: toplevel.screens (wlr-foreign-toplevel visible screens)
-        if (!outputName && toplevel.screens && toplevel.screens.length > 0) {
-          outputName = toplevel.screens[0].name;
-        }
+        scalesMap[outputName] = {
+          name: outputName,
+          scale: scaleVal,
+          width: mon.width || 0,
+          height: mon.height || 0,
+          x: mon.x || 0,
+          y: mon.y || 0
+        };
 
-        // Fallback: selected monitor
-        if (!outputName) {
-          outputName = root.selectedMonitor || "DP-1";
-        }
+        const tags = Array.isArray(mon.tags) ? mon.tags : [];
+        for (let ti = 0; ti < tags.length; ti++) {
+          const tag = tags[ti];
+          const tagId = tag.index || (ti + 1);
+          const uniqueId = outputIdx * 100 + tagId;
 
-        // Determine tag
-        let tagId = null;
-
-        const os = outputState[outputName];
-        if (isFocused && os && !os.consumed && (os.title || os.appId) && title === os.title && appId === os.appId) {
-          // Focused window: assign to the active tag from DWL metadata
-          tagId = os.activeTagId;
-          internal.windowTagMap[windowId] = tagId;
-          // Consume so a second toplevel with identical title+appId cannot also claim focus
-          os.consumed = true;
-        } else if (internal.windowTagMap[windowId] !== undefined) {
-          // Previously seen window: use remembered tag
-          tagId = internal.windowTagMap[windowId];
-        }
-
-        if (tagId === null) {
-          // DWL only reports the focused window per output, so we can't
-          // determine the tag for unfocused windows until they gain focus.
-          continue;
-        }
-
-        // Convert to unique workspace ID
-        const outputIdx = internal.outputIndices[outputName];
-        if (outputIdx === undefined) {
-          Logger.e("MangoService", "No output index for", outputName);
-          continue;
-        }
-        const workspaceId = outputIdx * 100 + tagId;
-
-        windowList.push({
-                          id: `${outputName}:${appId}:${title}:${i}`,
-                          title: title,
-                          appId: appId,
-                          class: appId,
-                          workspaceId: workspaceId,
-                          isFocused: isFocused,
-                          output: outputName,
-                          handle: toplevel,
-                          fullscreen: toplevel.fullscreen || false,
-                          floating: toplevel.maximized === false && toplevel.fullscreen === false
-                        });
-
-        if (isFocused) {
-          newFocusedIdx = windowList.length - 1;
+          workspaceList.push({
+            id: uniqueId,
+            idx: tagId,
+            name: tagId.toString(),
+            output: outputName,
+            isActive: !!tag.is_active,
+            isFocused: !!tag.is_active && !!mon.active,
+            isUrgent: !!tag.is_urgent,
+            isOccupied: (tag.client_count || 0) > 0
+          });
         }
       }
 
-      // Clean up stale window tracking
-      if (Object.keys(internal.windowTagMap).length > toplevels.length + 20) {
-        const newTagMap = {};
-        const newOutputMap = {};
-        for (const windowId of currentWindows) {
-          if (internal.windowTagMap[windowId] !== undefined) {
-            newTagMap[windowId] = internal.windowTagMap[windowId];
-          }
-          if (internal.windowOutputMap[windowId] !== undefined) {
-            newOutputMap[windowId] = internal.windowOutputMap[windowId];
-          }
+      internal.monitorCache = scalesMap;
+      if (scalesChanged) {
+        if (CompositorService && CompositorService.onDisplayScalesUpdated) {
+          CompositorService.onDisplayScalesUpdated(scalesMap);
         }
-        internal.windowTagMap = newTagMap;
-        internal.windowOutputMap = newOutputMap;
+        root.displayScalesChanged();
       }
 
-      // Check if window list changed
-      const signature = JSON.stringify(windowList.map(w => w.id + w.workspaceId + w.isFocused));
-      if (signature !== internal.lastWindowSignature) {
-        internal.lastWindowSignature = signature;
+      workspaceList.sort((a, b) => a.id - b.id);
+
+      const wsSig = JSON.stringify(workspaceList);
+      if (wsSig !== internal.lastWorkspaceSignature) {
+        internal.lastWorkspaceSignature = wsSig;
+        root.workspaces.clear();
+        for (let k = 0; k < workspaceList.length; k++) {
+          root.workspaces.append(workspaceList[k]);
+        }
+        root.workspaceChanged();
+      }
+    }
+
+    function handleClientsPayload(jsonLine) {
+      const trimmed = jsonLine.trim();
+      if (!trimmed) {
+        return;
+      }
+
+      let payload;
+      try {
+        payload = JSON.parse(trimmed);
+      } catch (e) {
+        Logger.w("MangoService", "Failed to parse clients JSON:", e);
+        return;
+      }
+
+      const clients = payload.clients;
+      if (!Array.isArray(clients)) {
+        return;
+      }
+
+      const windowList = [];
+      let newFocusedIdx = -1;
+
+      for (let i = 0; i < clients.length; i++) {
+        const client = clients[i];
+        if (!client) {
+          continue;
+        }
+
+        const outputName = client.monitor || root.selectedMonitor || "";
+        const outputIdx = ensureOutputIndex(outputName);
+        const tags = Array.isArray(client.tags) && client.tags.length > 0 ? client.tags : [1];
+        const primaryTagId = tags[0];
+        const workspaceId = outputIdx * 100 + primaryTagId;
+
+        const appId = client.appid || "";
+        const title = client.title || "";
+        const isFocused = !!client.is_focused;
+
+        const winObj = {
+          id: client.id,
+          title: title,
+          appId: appId,
+          class: appId,
+          workspaceId: workspaceId,
+          isFocused: isFocused,
+          output: outputName,
+          fullscreen: !!client.is_fullscreen,
+          floating: !!client.is_floating,
+          minimized: !!client.is_minimized,
+          x: client.x || 0,
+          y: client.y || 0
+        };
+        const tlHandle = findToplevelHandle(client);
+        if (tlHandle) {
+          winObj.handle = tlHandle;
+        }
+        windowList.push(winObj);
+      }
+
+      // Deterministic ordering by output, tag, position, and client ID
+      windowList.sort((a, b) => {
+        if (a.workspaceId !== b.workspaceId) {
+          return a.workspaceId - b.workspaceId;
+        }
+        if (a.x !== b.x) {
+          return a.x - b.x;
+        }
+        if (a.y !== b.y) {
+          return a.y - b.y;
+        }
+        return a.id - b.id;
+      });
+
+      for (let i = 0; i < windowList.length; i++) {
+        if (windowList[i].isFocused) {
+          newFocusedIdx = i;
+          break;
+        }
+      }
+
+      const winSig = JSON.stringify(windowList.map(w => `${w.id}:${w.workspaceId}:${w.isFocused}:${w.title}:${w.appId}`));
+      if (winSig !== internal.lastWindowSignature) {
+        internal.lastWindowSignature = winSig;
         root.windows = windowList;
         root.windowListChanged();
       }
@@ -293,95 +281,80 @@ Item {
         root.activeWindowChanged();
       }
     }
-
-    // ===== PROCESS SCALES =====
-
-    function processScales(output) {
-      const lines = output.trim().split('\n');
-
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        const match = line.match(scalePattern);
-
-        if (match) {
-          const outputName = match[1];
-          const scale = parseFloat(match[2]);
-          internal.monitorScales[outputName] = scale;
-        }
-      }
-
-      const scalesMap = {};
-      for (const name in internal.monitorScales) {
-        scalesMap[name] = {
-          name: name,
-          scale: internal.monitorScales[name] || 1.0,
-          width: 0,
-          height: 0,
-          x: 0,
-          y: 0
-        };
-      }
-
-      if (CompositorService && CompositorService.onDisplayScalesUpdated) {
-        CompositorService.onDisplayScalesUpdated(scalesMap);
-      }
-
-      root.displayScalesChanged();
-    }
   }
 
-  // ===== DWL CONNECTIONS =====
+  // ===== PERSISTENT MMSG WATCH STREAMS =====
 
-  // React to DWL frame events on each output (atomic state updates)
-  Instantiator {
-    model: DwlIpc.outputs
-    delegate: Connections {
-      required property DwlIpcOutput modelData
-      target: modelData
-
-      function onFrame() {
-        internal.rebuildWorkspaces();
-        internal.updateWindows();
-      }
-
-      function onKbLayoutChanged() {
-        if (KeyboardLayoutService) {
-          KeyboardLayoutService.setCurrentLayout(modelData.kbLayout);
-        }
-      }
-    }
-  }
-
-  // ===== PROCESSES =====
-
-  // Scale query (mmsg -g -A) - DWL doesn't provide scale info
-  property QtObject _scaleQuery: Process {
-    id: scaleQuery
-    command: ["mmsg", "-g", "-A"]
-
-    property string buffer: ""
+  Process {
+    id: monitorsWatch
+    command: ["mmsg", "watch", "all-monitors"]
+    running: false
 
     stdout: SplitParser {
       onRead: line => {
-                scaleQuery.buffer += line + "\n";
-              }
+        internal.handleMonitorsPayload(line);
+      }
     }
 
     onExited: code => {
-                if (code === 0) {
-                  internal.processScales(scaleQuery.buffer);
-                  scaleQuery.buffer = "";
-                }
-              }
+      if (root.initialized) {
+        Logger.w("MangoService", "monitorsWatch exited with code", code, "- restarting");
+        monitorsRestartTimer.restart();
+      }
+    }
   }
 
-  // ===== TOPLEVEL MANAGER CONNECTION =====
+  Timer {
+    id: monitorsRestartTimer
+    interval: 1000
+    repeat: false
+    onTriggered: {
+      if (root.initialized && !monitorsWatch.running) {
+        monitorsWatch.running = true;
+      }
+    }
+  }
 
-  property QtObject _toplevelConnection: Connections {
-    target: ToplevelManager.toplevels
+  Process {
+    id: clientsWatch
+    command: ["mmsg", "watch", "all-clients"]
+    running: false
 
-    function onValuesChanged() {
-      internal.updateWindows();
+    stdout: SplitParser {
+      onRead: line => {
+        internal.handleClientsPayload(line);
+      }
+    }
+
+    onExited: code => {
+      if (root.initialized) {
+        Logger.w("MangoService", "clientsWatch exited with code", code, "- restarting");
+        clientsRestartTimer.restart();
+      }
+    }
+  }
+
+  Timer {
+    id: clientsRestartTimer
+    interval: 1000
+    repeat: false
+    onTriggered: {
+      if (root.initialized && !clientsWatch.running) {
+        clientsWatch.running = true;
+      }
+    }
+  }
+
+  // Fallback one-shot monitor scale query
+  Process {
+    id: scaleQuery
+    command: ["mmsg", "get", "all-monitors"]
+    running: false
+
+    stdout: SplitParser {
+      onRead: line => {
+        internal.handleMonitorsPayload(line);
+      }
     }
   }
 
@@ -392,89 +365,65 @@ Item {
       return;
     }
 
-    Logger.i("MangoService", "Initializing MangoWC/DWL compositor integration (DWL protocol)");
-
-    // Query display scales (only thing still needing mmsg)
-    scaleQuery.running = true;
-
-    // Initial build from DWL state
-    if (DwlIpc.available && DwlIpc.outputs.length > 0) {
-      internal.rebuildWorkspaces();
-      internal.updateWindows();
-    }
-
+    Logger.i("MangoService", "Initializing native MangoWM 0.19+ integration via mmsg JSON IPC");
     initialized = true;
+    monitorsWatch.running = true;
+    clientsWatch.running = true;
   }
 
   function queryDisplayScales() {
-    scaleQuery.running = true;
+    if (!scaleQuery.running) {
+      scaleQuery.running = true;
+    }
   }
 
   function switchToWorkspace(workspace) {
     const tagId = workspace.idx || workspace.id || 1;
-    const outputName = workspace.output || root.selectedMonitor || "";
+    Quickshell.execDetached(["mmsg", "dispatch", "view," + tagId + ",0"]);
+  }
 
-    // Use DWL protocol to switch tags
-    const dwlOutput = DwlIpc.outputForName(outputName);
-    if (dwlOutput) {
-      dwlOutput.setTags(1 << (tagId - 1)); // tagId is 1-based, bitmask is 0-based
-    } else {
-      // Fallback to mmsg
-      const cmd = ["mmsg", "-s", "-t", tagId.toString()];
-      if (outputName && Object.keys(internal.monitorScales).length > 1) {
-        cmd.push("-o", outputName);
-      }
-      Quickshell.execDetached(cmd);
-    }
+  function scrollWorkspaceContent(direction) {
+    const dir = direction < 0 ? "left" : "right";
+    Quickshell.execDetached(["mmsg", "dispatch", "focusdir," + dir]);
   }
 
   function focusWindow(window) {
-    if (window && window.handle) {
+    if (window && window.id !== undefined && window.id !== null) {
+      Quickshell.execDetached(["mmsg", "dispatch", "focusid," + window.id]);
+    } else if (window && window.handle && typeof window.handle.activate === "function") {
       window.handle.activate();
-    } else if (window.workspaceId) {
+    } else if (window && window.workspaceId) {
       switchToWorkspace({
-                          id: window.workspaceId,
-                          output: window.output
-                        });
+        id: window.workspaceId,
+        output: window.output
+      });
     }
   }
 
   function closeWindow(window) {
-    if (window && window.handle) {
+    if (window && window.id !== undefined && window.id !== null) {
+      Quickshell.execDetached(["mmsg", "dispatch", "killclient", "client," + window.id]);
+    } else if (window && window.handle && typeof window.handle.close === "function") {
       window.handle.close();
     } else {
-      Quickshell.execDetached(["mmsg", "-s", "-d", "killclient"]);
+      Quickshell.execDetached(["mmsg", "dispatch", "killclient"]);
     }
   }
 
   function turnOffMonitors() {
-    const screens = Quickshell.screens;
-    const cmds = [];
-    for (let i = 0; i < screens.length; i++) {
-      cmds.push("mmsg -s -d disable_monitor," + screens[i].name);
-    }
-    if (cmds.length > 0) {
-      Quickshell.execDetached(["sh", "-c", cmds.join(" && ")]);
-    }
+    Quickshell.execDetached(["mmsg", "dispatch", "sleep_monitor"]);
   }
 
   function turnOnMonitors() {
-    const screens = Quickshell.screens;
-    const cmds = [];
-    for (let i = 0; i < screens.length; i++) {
-      cmds.push("mmsg -s -d enable_monitor," + screens[i].name);
-    }
-    if (cmds.length > 0) {
-      Quickshell.execDetached(["sh", "-c", cmds.join(" && ")]);
-    }
+    Quickshell.execDetached(["mmsg", "dispatch", "wakeup_monitor"]);
   }
 
   function logout() {
-    Quickshell.execDetached(["mmsg", "-s", "-q"]);
+    Quickshell.execDetached(["mmsg", "dispatch", "quit"]);
   }
 
   function cycleKeyboardLayout() {
-    Logger.w("MangoService", "Keyboard layout cycling not supported");
+    Quickshell.execDetached(["mmsg", "dispatch", "switch_keyboard_layout"]);
   }
 
   function getFocusedScreen() {
@@ -483,7 +432,7 @@ Item {
 
   function spawn(command) {
     try {
-      Quickshell.execDetached(["mmsg", "-s", "-d", "spawn_shell," + command.join(" ")]);
+      Quickshell.execDetached(command);
     } catch (e) {
       Logger.e("MangoService", "Failed to spawn command:", e);
     }

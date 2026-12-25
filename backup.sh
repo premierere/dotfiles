@@ -37,7 +37,7 @@ sync_file() {
 }
 
 # 1. ~/.config folders
-sync_dir "$CONFIG_DIR/niri" "$DOTFILES_DIR/.config/niri"
+sync_dir "$CONFIG_DIR/mango" "$DOTFILES_DIR/.config/mango"
 sync_dir "$CONFIG_DIR/noctalia" "$DOTFILES_DIR/.config/noctalia"
 sync_dir "$CONFIG_DIR/ghostty" "$DOTFILES_DIR/.config/ghostty"
 sync_dir "$CONFIG_DIR/kitty" "$DOTFILES_DIR/.config/kitty"
@@ -53,10 +53,11 @@ sync_dir "$CONFIG_DIR/environment.d" "$DOTFILES_DIR/.config/environment.d"
 # Files in ~/.config
 sync_file "$CONFIG_DIR/fish/config.fish" "$DOTFILES_DIR/.config/fish/config.fish"
 sync_file "$CONFIG_DIR/mimeapps.list" "$DOTFILES_DIR/.config/mimeapps.list"
+sync_file "$CONFIG_DIR/xdg-desktop-portal/mango-portals.conf" "$DOTFILES_DIR/.config/xdg-desktop-portal/mango-portals.conf"
 
 # 2. Local scripts
 mkdir -p "$DOTFILES_DIR/.local/bin"
-for script in noctalia-performance-mode noctalia-power-saving-mode noctalia-brightness niri-toggle-desktop; do
+for script in noctalia-performance-mode noctalia-power-saving-mode noctalia-brightness mango-toggle-desktop mango-screenshot; do
     if [ -f "$HOME/.local/bin/$script" ]; then
         cp -p "$HOME/.local/bin/$script" "$DOTFILES_DIR/.local/bin/"
     fi
@@ -100,7 +101,8 @@ if [ "$1" == "--push" ] || [ "$1" == "-p" ]; then
         COMMIT_MSG="Update dotfiles: $(date '+%Y-%m-%d %H:%M:%S')"
         git commit -m "$COMMIT_MSG"
         echo "Pushing to remote..."
-        git push origin main
+        CURRENT_BRANCH="$(git branch --show-current)"
+        git push origin "${CURRENT_BRANCH:-mangowm}"
         echo "Pushed to GitHub!"
     fi
 fi

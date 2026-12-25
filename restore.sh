@@ -12,9 +12,12 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 PACMAN_PKGS=(
-    niri
-    xwayland-satellite
+    mangowm
+    xdg-desktop-portal-wlr
+    xdg-desktop-portal-gtk
     swaylock
+    grim
+    slurp
     wl-clipboard
     cliphist
     brightnessctl
@@ -45,10 +48,14 @@ PACMAN_PKGS=(
     ttf-cascadia-code-nerd
 )
 
-AUR_PKGS=(
-    noctalia-qs-legacy-v4
-    noctalia-legacy-v4
-)
+AUR_PKGS=()
+if ! command -v qs &>/dev/null; then
+    if pacman -Si noctalia-qs &>/dev/null; then
+        PACMAN_PKGS+=(noctalia-qs)
+    else
+        AUR_PKGS+=(noctalia-qs-legacy-v4)
+    fi
+fi
 
 SKIP_PACKAGES=false
 PACKAGES_ONLY=false
@@ -218,7 +225,7 @@ configure_greetd_tuigreet() {
 vt = 1
 
 [default_session]
-command = "tuigreet --time --remember --cmd niri-session"
+command = "tuigreet --time --remember --cmd mango"
 user = "greeter"
 GREETD_EOF
 }
@@ -240,13 +247,13 @@ setup_login_manager() {
         fi
 
         echo "No login manager detected on this system."
-        echo "Choose a login manager to install and enable for Niri:"
+        echo "Choose a login manager to install and enable for MangoWM:"
         echo "  1) ly                - Lightweight TUI login manager (fast, minimal) [Recommended]"
         echo "  2) sddm              - Qt/QML graphical display manager"
         echo "  3) gdm               - GNOME Display Manager"
-        echo "  4) greetd + tuigreet - Console greeter pre-configured for niri-session"
+        echo "  4) greetd + tuigreet - Console greeter pre-configured for mango"
         echo "  5) lightdm           - Lightweight GTK display manager"
-        echo "  6) Skip              - Launch Niri manually from TTY using 'niri-session'"
+        echo "  6) Skip              - Launch MangoWM manually from TTY using 'mango'"
         printf "Enter choice [1-6] (default: 1): "
         read -r choice || choice=""
         choice="${choice:-1}"
@@ -286,7 +293,7 @@ setup_login_manager() {
             echo "✓ lightdm enabled (lightdm.service)."
             ;;
         6|skip|Skip|none|no|n)
-            echo "Skipping login manager installation. After reboot/login on TTY, run 'niri-session'."
+            echo "Skipping login manager installation. After reboot/login on TTY, run 'mango'."
             ;;
         *)
             echo "⚠️ Unrecognized choice '$choice'; skipping login manager installation."
@@ -348,14 +355,17 @@ restore_configs() {
         $SUDO rsync -av "$DOTFILES_DIR/quickshell/noctalia-shell/" "/etc/xdg/quickshell/noctalia-shell/"
     fi
 
-    # Ensure system-wide wrappers required by Niri startup & keybinds are on PATH
-    if ! command -v noctalia-shell &>/dev/null; then
+    # Ensure system-wide wrappers required by MangoWM startup & keybinds are on PATH
+    if [ ! -e /usr/local/bin/noctalia-shell ] || grep -q 'qs -c noctalia-shell' /usr/local/bin/noctalia-shell 2>/dev/null; then
         echo "Installing /usr/local/bin/noctalia-shell wrapper..."
         printf '#!/bin/sh\nexec qs -c noctalia-shell "$@"\n' | $SUDO tee /usr/local/bin/noctalia-shell >/dev/null
         $SUDO chmod +x /usr/local/bin/noctalia-shell
     fi
-    if [ -x "$HOME/.local/bin/niri-toggle-desktop" ] && [ ! -e /usr/local/bin/niri-toggle-desktop ]; then
-        $SUDO ln -sf "$HOME/.local/bin/niri-toggle-desktop" /usr/local/bin/niri-toggle-desktop
+    if [ -x "$HOME/.local/bin/mango-toggle-desktop" ] && [ ! -e /usr/local/bin/mango-toggle-desktop ]; then
+        $SUDO ln -sf "$HOME/.local/bin/mango-toggle-desktop" /usr/local/bin/mango-toggle-desktop
+    fi
+    if [ -x "$HOME/.local/bin/mango-screenshot" ] && [ ! -e /usr/local/bin/mango-screenshot ]; then
+        $SUDO ln -sf "$HOME/.local/bin/mango-screenshot" /usr/local/bin/mango-screenshot
     fi
 
     install_fonts

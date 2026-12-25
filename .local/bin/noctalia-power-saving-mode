@@ -71,32 +71,31 @@ read_sys() {
     [ -r "$path" ] && tr -d '\n' < "$path" 2>/dev/null || true
 }
 
-get_niri_display_info() {
-    if [ -z "${NIRI_SOCKET:-}" ]; then
-        NIRI_SOCKET="$(ls -1t "${RUNTIME_DIR}"/niri.*.sock 2>/dev/null | head -n1 || true)"
-        export NIRI_SOCKET
-    fi
-    niri msg --json outputs 2>/dev/null | python3 -c '
+get_display_info() {
+    command -v wlr-randr >/dev/null 2>&1 || return 0
+    wlr-randr --json 2>/dev/null | python3 -c '
 import json, sys
-target_hz = int(sys.argv[1]) * 1000
+target_hz = float(sys.argv[1])
 outputs = json.load(sys.stdin)
-for name, info in outputs.items():
-    modes = info.get("modes") or []
-    cur_idx = info.get("current_mode")
-    if cur_idx is None or cur_idx >= len(modes):
+for info in outputs:
+    if not info.get("enabled"):
         continue
-    cur = modes[cur_idx]
-    w, h, cur_rr = cur["width"], cur["height"], cur["refresh_rate"]
-    cur_str = f"{w}x{h}@{cur_rr / 1000.0:.3f}"
+    name = info.get("name")
+    modes = info.get("modes") or []
+    cur = next((m for m in modes if m.get("current")), None)
+    if not name or not cur:
+        continue
+    w, h, cur_rr = cur["width"], cur["height"], float(cur["refresh"])
+    cur_str = f"{w}x{h}@{cur_rr:.6f}Hz"
     same_res = [m for m in modes if m["width"] == w and m["height"] == h]
     if not same_res:
         continue
-    low_candidates = [m for m in same_res if m["refresh_rate"] <= target_hz + 2000]
-    chosen = min(low_candidates or same_res, key=lambda m: abs(m["refresh_rate"] - target_hz))
-    low_rr = chosen["refresh_rate"] / 1000.0
-    pref = next((m for m in same_res if m.get("is_preferred")), same_res[0])
-    pref_rr = pref["refresh_rate"] / 1000.0
-    print(f"{name}|{cur_str}|{w}x{h}@{low_rr:.3f}|{w}x{h}@{pref_rr:.3f}")
+    low_candidates = [m for m in same_res if float(m["refresh"]) <= target_hz + 2.0]
+    chosen = min(low_candidates or same_res, key=lambda m: abs(float(m["refresh"]) - target_hz))
+    low_rr = float(chosen["refresh"])
+    pref = next((m for m in same_res if m.get("preferred")), same_res[0])
+    pref_rr = float(pref["refresh"])
+    print(f"{name}|{cur_str}|{w}x{h}@{low_rr:.6f}Hz|{w}x{h}@{pref_rr:.6f}Hz")
 ' "$TARGET_HZ" 2>/dev/null || true
 }
 
@@ -154,7 +153,7 @@ enable_eco() {
         local disp_saved=""
         while IFS='|' read -r out cur_mode _ _; do
             [ -n "$out" ] && disp_saved="${disp_saved}${out}=${cur_mode};"
-        done < <(get_niri_display_info)
+        done < <(get_display_info)
 
         cat > "$STATE_FILE" <<EOF
 PREV_POWER_PROFILE='${cur_pp:-balanced}'
@@ -229,9 +228,9 @@ EOF
     # 4. Apply configured display refresh rate (default 144Hz, skips if unchanged)
     while IFS='|' read -r out cur_mode low_mode _; do
         if [ -n "$out" ] && [ -n "$low_mode" ] && [ "$cur_mode" != "$low_mode" ]; then
-            niri msg output "$out" mode "$low_mode" >/dev/null 2>&1 || true
+            wlr-randr --output "$out" --mode "$low_mode" >/dev/null 2>&1 || true
         fi
-    done < <(get_niri_display_info)
+    done < <(get_display_info)
 
     # 5. Clamp brightness <= MAX_BRIGHTNESS_PCT% (defense-in-depth for CLI calls)
     if command -v brightnessctl >/dev/null 2>&1; then
@@ -313,7 +312,7 @@ disable_eco() {
 
     # 4. Restore display refresh rate (skip if already at target mode to avoid needless modeset blink)
     local disp_info
-    disp_info="$(get_niri_display_info)"
+    disp_info="$(get_display_info)"
     local restored_any=false
     if [ -n "${PREV_DISPLAY_MODES:-}" ]; then
         IFS=';' read -ra PAIRS <<< "$PREV_DISPLAY_MODES"
@@ -327,7 +326,7 @@ disable_eco() {
                     [ "$d_out" = "$out" ] && cur_out_mode="$d_cur" && break
                 done <<< "$disp_info"
                 if [ -z "$cur_out_mode" ] || [ "$cur_out_mode" != "$mode" ]; then
-                    niri msg output "$out" mode "$mode" >/dev/null 2>&1 || true
+                    wlr-randr --output "$out" --mode "$mode" >/dev/null 2>&1 || true
                 fi
                 restored_any=true
             fi
@@ -336,7 +335,7 @@ disable_eco() {
     if [ "$restored_any" = "false" ]; then
         while IFS='|' read -r out cur_mode _ pref_mode; do
             if [ -n "$out" ] && [ -n "$pref_mode" ] && [ "$cur_mode" != "$pref_mode" ]; then
-                niri msg output "$out" mode "$pref_mode" >/dev/null 2>&1 || true
+                wlr-randr --output "$out" --mode "$pref_mode" >/dev/null 2>&1 || true
             fi
         done <<< "$disp_info"
     fi
@@ -359,7 +358,7 @@ show_status() {
     echo "no_turbo=$(read_sys /sys/devices/system/cpu/intel_pstate/no_turbo) max_perf_pct=$(read_sys /sys/devices/system/cpu/intel_pstate/max_perf_pct)"
     echo "cpu0_max=$(read_sys /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq) cur=$(read_sys /sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq) epp=$(read_sys /sys/devices/system/cpu/cpufreq/policy0/energy_performance_preference)"
     echo "igpu_max=$(read_sys /sys/class/drm/card1/gt_max_freq_mhz) igpu_boost=$(read_sys /sys/class/drm/card1/gt_boost_freq_mhz)"
-    get_niri_display_info
+    get_display_info
     brightnessctl --class=backlight -m 2>/dev/null | head -n1 || true
 }
 

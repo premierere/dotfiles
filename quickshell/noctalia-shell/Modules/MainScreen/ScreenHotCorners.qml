@@ -12,13 +12,16 @@ Item {
 
   Process {
     id: desktopToggleProc
-    command: ["/home/premierere/.local/bin/niri-toggle-desktop"]
+    command: ["/home/premierere/.local/bin/mango-toggle-desktop"]
     running: false
   }
 
   ScreenHotCorner {
     corner: "bottom_right"
     layerNamespace: "noctalia-desktop-peek"
+    cornerWidth: 5
+    cornerHeight: 8
+    dwellMs: 450
     busy: desktopToggleProc.running
     onActivated: desktopToggleProc.running = true
   }
@@ -26,6 +29,9 @@ Item {
   ScreenHotCorner {
     corner: "bottom_left"
     layerNamespace: "noctalia-launcher-corner"
+    cornerWidth: 6
+    cornerHeight: 10
+    dwellMs: 300
     onActivated: targetScreen => PanelService.toggleLauncher(targetScreen)
   }
 }

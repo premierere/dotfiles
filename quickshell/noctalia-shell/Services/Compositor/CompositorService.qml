@@ -68,11 +68,11 @@ Singleton {
     const niriSocket = Quickshell.env("NIRI_SOCKET");
     const swaySock = Quickshell.env("SWAYSOCK");
     const currentDesktop = Quickshell.env("XDG_CURRENT_DESKTOP");
+    const mangoSignature = Quickshell.env("MANGO_INSTANCE_SIGNATURE");
     const labwcPid = Quickshell.env("LABWC_PID");
 
-    // Check for MangoWC using XDG_CURRENT_DESKTOP environment variable
-    // MangoWC sets XDG_CURRENT_DESKTOP=mango
-    if (currentDesktop && currentDesktop.toLowerCase().includes("mango")) {
+    // Check for MangoWM using XDG_CURRENT_DESKTOP or MANGO_INSTANCE_SIGNATURE
+    if ((currentDesktop && currentDesktop.toLowerCase().includes("mango")) || (mangoSignature && mangoSignature.length > 0)) {
       isHyprland = false;
       isNiri = false;
       isSway = false;

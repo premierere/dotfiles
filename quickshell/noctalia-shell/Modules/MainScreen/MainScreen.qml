@@ -79,27 +79,7 @@ PanelWindow {
   property bool isPanelClosing: (PanelService.openedPanel !== null) && PanelService.openedPanel.isClosing
   property bool isAnyPanelOpen: PanelService.openedPanel !== null
 
-  color: {
-    if (dimmerOpacity > 0 && isPanelOpen && !isPanelClosing) {
-      return Qt.alpha(Color.mShadow, dimmerOpacity);
-    }
-    return "transparent";
-  }
-
-  Behavior on color {
-    enabled: !PanelService.closedImmediately
-    ColorAnimation {
-      duration: isPanelClosing ? Style.animationFaster : Style.animationNormal
-      easing.type: Easing.OutQuad
-    }
-  }
-
-  // Reset closedImmediately flag after color change is applied
-  onColorChanged: {
-    if (PanelService.closedImmediately) {
-      PanelService.closedImmediately = false;
-    }
-  }
+  color: "transparent"
 
   // Check if bar should be visible on this screen
   readonly property bool barShouldShow: {
@@ -269,6 +249,34 @@ PanelWindow {
     id: container
     width: root.width
     height: root.height
+
+    // Render panel dimmer inside the transparent PanelWindow rather than on
+    // PanelWindow.color itself, which causes MangoWM to hide client windows.
+    Rectangle {
+      id: dimmerOverlay
+      anchors.fill: parent
+      z: -1
+      color: {
+        if (root.dimmerOpacity > 0 && root.isPanelOpen && !root.isPanelClosing) {
+          return Qt.alpha(Color.mShadow, root.dimmerOpacity);
+        }
+        return "transparent";
+      }
+
+      Behavior on color {
+        enabled: !PanelService.closedImmediately
+        ColorAnimation {
+          duration: root.isPanelClosing ? Style.animationFaster : Style.animationNormal
+          easing.type: Easing.OutQuad
+        }
+      }
+
+      onColorChanged: {
+        if (PanelService.closedImmediately) {
+          PanelService.closedImmediately = false;
+        }
+      }
+    }
 
     // Unified backgrounds container / unified shadow system
     // Renders all bar and panel backgrounds as ShapePaths within a single Shape

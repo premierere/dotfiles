@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MODE="${1:-region}"
+OUT_DIR="${HOME}/Pictures/Screenshots"
+mkdir -p "$OUT_DIR"
+OUT_FILE="${OUT_DIR}/Screenshot from $(date +'%Y-%m-%d %H-%M-%S').png"
+
+case "$MODE" in
+    region)
+        GEOM="$(slurp 2>/dev/null || true)"
+        [ -n "$GEOM" ] || exit 0
+        grim -g "$GEOM" "$OUT_FILE"
+        ;;
+    screen)
+        grim "$OUT_FILE"
+        ;;
+    window)
+        GEOM="$(mmsg get focusing-client 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(f"{d[\"x\"]},{d[\"y\"]} {d[\"width\"]}x{d[\"height\"]}")' 2>/dev/null || true)"
+        [ -n "$GEOM" ] || exit 0
+        grim -g "$GEOM" "$OUT_FILE"
+        ;;
+    *)
+        echo "Usage: $0 {region|screen|window}" >&2
+        exit 1
+        ;;
+esac
+
+if [ -f "$OUT_FILE" ] && command -v wl-copy >/dev/null 2>&1; then
+    wl-copy < "$OUT_FILE"
+fi

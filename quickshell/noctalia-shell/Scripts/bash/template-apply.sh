@@ -464,19 +464,19 @@ mango)
     # This sources the noctalia theme file
     SOURCE_LINE="source = $THEME_FILE"
 
-    # Color variables that should be moved to theme file
-    COLOR_VARS="shadowscolor|rootcolor|bordercolor|focuscolor|maximizescreencolor|urgentcolor|scratchpadcolor|globalcolor|overlaycolor"
+    # Color variables that should be moved to theme file (supports MangoWM 0.19+ underscore keys and legacy keys)
+    COLOR_VARS="shadows_color|root_color|border_color|focus_color|maximized_screen_color|urgent_color|scratchpad_color|global_color|overlay_color|shadowscolor|rootcolor|bordercolor|focuscolor|maximizescreencolor|urgentcolor|scratchpadcolor|globalcolor|overlaycolor"
 
     # Create config directory if it doesn't exist
     mkdir -p "$CONFIG_DIR"
 
-    # Check if theme is already sourced in main config
-    if [ -f "$MAIN_CONFIG" ] && grep -qF "$SOURCE_LINE" "$MAIN_CONFIG"; then
+    # Check if theme is already sourced in main config (supports absolute or relative path)
+    if [ -f "$MAIN_CONFIG" ] && grep -qE "^\s*source\s*=.*noctalia\.conf" "$MAIN_CONFIG"; then
         : # Theme already set
     else
         # First-time setup: backup and remove legacy color definitions
 
-        # Scan all .conf files in config directory for legacy color variables
+        # Scan top-level .conf files in config directory for legacy color variables
         for conf_file in "$CONFIG_DIR"/*.conf; do
             # Skip if no .conf files exist or if it's the theme file itself
             [ -e "$conf_file" ] || continue
@@ -518,9 +518,9 @@ mango)
         fi
     fi
 
-    # Trigger live reload
+    # Trigger live reload (MangoWM 0.19+ uses `mmsg dispatch reload_config`)
     if command -v mmsg >/dev/null 2>&1; then
-        mmsg -s -d reload_config
+        mmsg dispatch reload_config >/dev/null 2>&1 || mmsg -s -d reload_config >/dev/null 2>&1 || true
     else
         echo "Warning: mmsg command not found, manual restart may be needed." >&2
     fi

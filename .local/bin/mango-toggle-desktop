@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""
+MangoWM Peek Desktop (Toggle Show Desktop like Windows/KDE Win+D)
+- When on a tag with windows: switches to an empty tag on the active monitor.
+- When on an empty tag: restores back to the previous tag with all windows intact.
+"""
+
+import json
+import os
+import subprocess
+import sys
+
+STATE_FILE = "/tmp/mango_peek_desktop_prev_tag"
+
+
+def get_mango_state():
+    try:
+        data = json.loads(subprocess.check_output(["mmsg", "get", "all-monitors"], timeout=2))
+        monitors = data.get("monitors", [])
+        if not monitors:
+            sys.exit(1)
+        focused_mon = next((m for m in monitors if m.get("active")), monitors[0])
+        return focused_mon
+    except Exception:
+        sys.exit(1)
+
+
+def dispatch(action):
+    subprocess.run(["mmsg", "dispatch", action], check=True)
+
+
+def main():
+    mon = get_mango_state()
+    tags = mon.get("tags", [])
+    if not tags:
+        return
+
+    active_tags = mon.get("active_tags") or []
+    current_idx = active_tags[0] if active_tags else next((t["index"] for t in tags if t.get("is_active")), 1)
+    current_tag = next((t for t in tags if t.get("index") == current_idx), None)
+    is_current_empty = (current_tag is not None and current_tag.get("client_count", 0) == 0)
+
+    if is_current_empty:
+        # Currently looking at empty desktop -> RESTORE
+        if os.path.exists(STATE_FILE):
+            try:
+                with open(STATE_FILE, "r", encoding="utf-8") as f:
+                    prev_idx = int(f.read().strip())
+                os.remove(STATE_FILE)
+                if any(t.get("index") == prev_idx for t in tags):
+                    dispatch(f"view,{prev_idx},0")
+                    return
+            except Exception:
+                pass
+        dispatch("view_current_to_back")
+    else:
+        # Currently on tag with windows -> PEEK DESKTOP
+        try:
+            with open(STATE_FILE, "w", encoding="utf-8") as f:
+                f.write(str(current_idx))
+        except Exception:
+            pass
+
+        empty_tag = next((t for t in tags if t.get("client_count", 0) == 0 and not t.get("is_active")), None)
+        if empty_tag:
+            dispatch(f"view,{empty_tag['index']},0")
+        else:
+            # All tags occupied -> fallback to overview
+            dispatch("toggleoverview")
+
+
+if __name__ == "__main__":
+    main()
