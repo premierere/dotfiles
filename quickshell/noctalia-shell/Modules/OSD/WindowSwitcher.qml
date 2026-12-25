@@ -51,10 +51,12 @@ Variants {
       right: true
     }
 
-    readonly property int cardWidth: 288
-    readonly property int cardHeight: 176
-    readonly property int cardSpacing: 16
-    readonly property int rowHeight: 192
+    readonly property int focusedCardWidth: 576
+    readonly property int focusedCardHeight: 352
+    readonly property int otherCardWidth: 432
+    readonly property int otherCardHeight: 264
+    readonly property int cardSpacing: 20
+    readonly property int rowHeight: 368
 
     function getAppIcon(appId) {
       if (!appId)
@@ -159,15 +161,15 @@ Variants {
               const centerY = (stage.height - height) / 2;
               if (rowOffset === 0)
                 return centerY;
-              const step1 = 190;
-              const stepN = 136;
+              const step1 = 300;
+              const stepN = 186;
               if (rowOffset < 0)
                 return centerY - step1 - (absOffset - 1) * stepN;
               return centerY + step1 + (absOffset - 1) * stepN;
             }
 
             scale: isActiveRow ? 1.0 : (absOffset === 1 ? 0.72 : 0.54)
-            opacity: isActiveRow ? 1.0 : (absOffset === 1 ? 0.80 : (absOffset === 2 ? 0.32 : 0.0))
+            opacity: isActiveRow ? 1.0 : (absOffset === 1 ? 0.80 : (absOffset === 2 ? 0.36 : 0.0))
             visible: opacity > 0.01
             z: isActiveRow ? 10 : (5 - absOffset)
 
@@ -192,17 +194,21 @@ Variants {
 
             readonly property real stripWidth: {
               const n = modelData.windows.length;
-              return n > 0 ? (n * switcherWindow.cardWidth + (n - 1) * switcherWindow.cardSpacing) : 0;
+              if (n <= 0)
+                return 0;
+              if (rowItem.isActiveRow)
+                return switcherWindow.focusedCardWidth + (n - 1) * switcherWindow.otherCardWidth + (n - 1) * switcherWindow.cardSpacing;
+              return n * switcherWindow.otherCardWidth + (n - 1) * switcherWindow.cardSpacing;
             }
 
             // Workspace number badge to the left of the row strip
             Rectangle {
-              width: 36
-              height: 36
-              radius: 18
+              width: 42
+              height: 42
+              radius: 21
               anchors.verticalCenter: cardStrip.verticalCenter
               anchors.right: cardStrip.left
-              anchors.rightMargin: 18
+              anchors.rightMargin: 22
               color: rowItem.isActiveRow ? Color.mPrimary : Qt.alpha(Color.mSurfaceVariant, 0.90)
               border.width: 1
               border.color: rowItem.isActiveRow ? Color.mPrimary : Qt.alpha(Color.mOutline, 0.45)
@@ -210,7 +216,7 @@ Variants {
               NText {
                 anchors.centerIn: parent
                 text: String(rowItem.modelData.tagIdx)
-                pointSize: 11
+                pointSize: 13
                 family: "Google Sans Flex"
                 font.weight: Style.fontWeightBold
                 applyUiScale: false
@@ -218,16 +224,16 @@ Variants {
               }
             }
 
-            // Horizontal slide strip: active preview in the active row is centered horizontally
+            // Horizontal slide strip: focused preview (2x) is centered, other previews are 1.5x
             Row {
               id: cardStrip
-              height: switcherWindow.cardHeight
+              height: rowItem.isActiveRow ? switcherWindow.focusedCardHeight : switcherWindow.otherCardHeight
               anchors.verticalCenter: parent.verticalCenter
               spacing: switcherWindow.cardSpacing
 
               x: {
                 if (rowItem.isActiveRow) {
-                  return (rowItem.width / 2) - (rowItem.activeCardIdx * (switcherWindow.cardWidth + switcherWindow.cardSpacing) + switcherWindow.cardWidth / 2);
+                  return (rowItem.width / 2) - (rowItem.activeCardIdx * (switcherWindow.otherCardWidth + switcherWindow.cardSpacing) + switcherWindow.focusedCardWidth / 2);
                 }
                 return (rowItem.width - rowItem.stripWidth) / 2;
               }
@@ -252,20 +258,26 @@ Variants {
                   readonly property string iconSource: switcherWindow.getAppIcon(modelData.appId)
                   readonly property string previewUrl: WindowSwitcherService.getPreviewUrl(modelData)
 
-                  width: switcherWindow.cardWidth
-                  height: switcherWindow.cardHeight
-                  radius: 8
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: isSelected ? switcherWindow.focusedCardWidth : switcherWindow.otherCardWidth
+                  height: isSelected ? switcherWindow.focusedCardHeight : switcherWindow.otherCardHeight
+                  radius: 10
                   clip: true
-                  scale: isSelected ? 1.07 : 0.98
                   z: isSelected ? 5 : 1
 
                   color: Qt.alpha(Color.mSurface, 0.94)
-                  border.width: isSelected ? 2.5 : 1
+                  border.width: isSelected ? 3 : 1
                   border.color: isSelected
                                 ? (modelData.isUrgent ? Color.mError : Color.mPrimary)
                                 : Qt.alpha(Color.mOutline, 0.35)
 
-                  Behavior on scale {
+                  Behavior on width {
+                    NumberAnimation {
+                      duration: 180
+                      easing.type: Easing.OutCubic
+                    }
+                  }
+                  Behavior on height {
                     NumberAnimation {
                       duration: 180
                       easing.type: Easing.OutCubic
@@ -284,7 +296,7 @@ Variants {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: footerBar.top
-                    anchors.margins: card.isSelected ? 2.5 : 1
+                    anchors.margins: card.isSelected ? 3 : 1
                     anchors.bottomMargin: 0
                     clip: true
 
@@ -335,21 +347,21 @@ Variants {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    anchors.leftMargin: card.isSelected ? 2.5 : 1
-                    anchors.rightMargin: card.isSelected ? 2.5 : 1
-                    anchors.bottomMargin: card.isSelected ? 2.5 : 1
-                    height: 30
+                    anchors.leftMargin: card.isSelected ? 3 : 1
+                    anchors.rightMargin: card.isSelected ? 3 : 1
+                    anchors.bottomMargin: card.isSelected ? 3 : 1
+                    height: 36
                     color: card.isSelected ? Qt.alpha(Color.mSurfaceVariant, 0.96) : Qt.alpha(Color.mSurface, 0.92)
 
                     RowLayout {
                       anchors.fill: parent
-                      anchors.leftMargin: 8
-                      anchors.rightMargin: 8
-                      spacing: 6
+                      anchors.leftMargin: 10
+                      anchors.rightMargin: 10
+                      spacing: 8
 
                       Item {
-                        Layout.preferredWidth: 16
-                        Layout.preferredHeight: 16
+                        Layout.preferredWidth: 18
+                        Layout.preferredHeight: 18
                         Layout.alignment: Qt.AlignVCenter
 
                         IconImage {
@@ -364,7 +376,7 @@ Variants {
                           anchors.centerIn: parent
                           visible: card.iconSource === ""
                           icon: "app-window"
-                          pointSize: 12
+                          pointSize: 13
                           applyUiScale: false
                           color: card.isSelected ? Color.mPrimary : Color.mOnSurfaceVariant
                         }
@@ -373,7 +385,7 @@ Variants {
                       NText {
                         Layout.fillWidth: true
                         text: card.modelData.title || switcherWindow.getCleanName(card.modelData.appId, "")
-                        pointSize: 8.5
+                        pointSize: card.isSelected ? 10.5 : 9.5
                         family: "Google Sans Flex"
                         font.weight: card.isSelected ? Style.fontWeightSemiBold : Style.fontWeightMedium
                         elide: Text.ElideRight
@@ -382,8 +394,8 @@ Variants {
                       }
 
                       Rectangle {
-                        Layout.preferredWidth: wsMiniText.implicitWidth + 10
-                        Layout.preferredHeight: 16
+                        Layout.preferredWidth: wsMiniText.implicitWidth + 12
+                        Layout.preferredHeight: 18
                         radius: 4
                         color: card.isSelected ? Color.mPrimary : Qt.alpha(Color.mOutline, 0.30)
 
@@ -403,9 +415,7 @@ Variants {
 
                   MouseArea {
                     anchors.fill: parent
-                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onEntered: WindowSwitcherService.selectedIndex = card.modelData.flatIndex
                     onClicked: WindowSwitcherService.selectFlatIndex(card.modelData.flatIndex)
                   }
                 }

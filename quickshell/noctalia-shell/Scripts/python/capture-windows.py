@@ -75,7 +75,7 @@ class WaylandClient:
                     handler(op, payload)
 
 
-def _write_bmp_downscaled(out_path: str, fd: int, bsize: int, w: int, h: int, target_w: int = 380) -> None:
+def _write_bmp_downscaled(out_path: str, fd: int, bsize: int, w: int, h: int, target_w: int = 580) -> None:
     step = max(1, (w + (target_w // 2)) // target_w)
     dw = len(range(0, w, step))
     dh = len(range(0, h, step))
