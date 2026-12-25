@@ -294,7 +294,9 @@ Singleton {
                                     "iconColor": "none"
                                   },
                                   "PowerProfile": {
-                                    "iconColor": "none"
+                                    "displayMode": "alwaysShow",
+                                    "iconColor": "none",
+                                    "textColor": "none"
                                   },
                                   "PowerSaving": {
                                     "iconColor": "none"

@@ -14,12 +14,42 @@ ColumnLayout {
 
   signal settingsChanged(var settings)
 
+  property string valueDisplayMode: widgetData.displayMode !== undefined ? widgetData.displayMode : (widgetMetadata.displayMode ?? "alwaysShow")
   property string valueIconColor: widgetData.iconColor !== undefined ? widgetData.iconColor : widgetMetadata.iconColor
+  property string valueTextColor: widgetData.textColor !== undefined ? widgetData.textColor : (widgetMetadata.textColor ?? "none")
 
   function saveSettings() {
     var settings = Object.assign({}, widgetData || {});
+    settings.displayMode = valueDisplayMode;
     settings.iconColor = valueIconColor;
+    settings.textColor = valueTextColor;
     settingsChanged(settings);
+  }
+
+  NComboBox {
+    label: I18n.tr("common.display-mode")
+    description: I18n.tr("bar.volume.display-mode-description")
+    minimumWidth: 200
+    model: [
+      {
+        "key": "alwaysShow",
+        "name": I18n.tr("display-modes.always-show")
+      },
+      {
+        "key": "onhover",
+        "name": I18n.tr("display-modes.on-hover")
+      },
+      {
+        "key": "alwaysHide",
+        "name": I18n.tr("display-modes.always-hide")
+      }
+    ]
+    currentKey: root.valueDisplayMode
+    onSelected: key => {
+                  root.valueDisplayMode = key;
+                  saveSettings();
+                }
+    defaultValue: widgetMetadata.displayMode ?? "alwaysShow"
   }
 
   NColorChoice {
@@ -30,5 +60,14 @@ ColumnLayout {
                   saveSettings();
                 }
     defaultValue: widgetMetadata.iconColor
+  }
+
+  NColorChoice {
+    currentKey: valueTextColor
+    onSelected: key => {
+                  valueTextColor = key;
+                  saveSettings();
+                }
+    defaultValue: widgetMetadata.textColor ?? "none"
   }
 }

@@ -1,13 +1,13 @@
 import QtQuick 6.11
-import QtQuick.Layouts
 import Quickshell
 import Quickshell.Services.UPower
 import qs.Commons
+import qs.Modules.Bar.Extras
 import qs.Services.Power
 import qs.Services.UI
 import qs.Widgets
 
-NIconButton {
+Item {
   id: root
 
   property ShellScreen screen
@@ -30,41 +30,16 @@ NIconButton {
     return {};
   }
 
+  readonly property string barPosition: Settings.getBarPositionForScreen(screenName)
+  readonly property bool isBarVertical: barPosition === "left" || barPosition === "right"
+  readonly property string displayMode: widgetSettings.displayMode !== undefined ? widgetSettings.displayMode : (widgetMetadata.displayMode ?? "alwaysShow")
   readonly property string iconColorKey: widgetSettings.iconColor !== undefined ? widgetSettings.iconColor : widgetMetadata.iconColor
-
-  baseSize: Style.getCapsuleHeightForScreen(screen?.name)
-  applyUiScale: false
-  customRadius: Style.radiusL
-  colorBg: currentMode === "balanced" ? Style.capsuleColor : Color.mPrimary
-  colorFg: currentMode === "balanced" ? Color.resolveColorKey(iconColorKey) : Color.mOnPrimary
-  border.color: Style.capsuleBorderColor
-  border.width: Style.capsuleBorderWidth
-
+  readonly property string textColorKey: widgetSettings.textColor !== undefined ? widgetSettings.textColor : (widgetMetadata.textColor ?? "none")
   readonly property string currentMode: PowerProfileService.displayMode
 
   visible: PowerProfileService.available
-  icon: PowerProfileService.getModeIcon(currentMode)
-  tooltipText: PowerProfileService.pendingMode !== ""
-               ? I18n.tr("toast.power-profile.switching-countdown", {
-                           "mode": PowerProfileService.getModeName(PowerProfileService.pendingMode),
-                           "seconds": PowerProfileService.pendingSeconds
-                         })
-               : (currentMode === "powersaving"
-                  ? I18n.tr("tooltips.power-saving-enabled")
-                  : I18n.tr("tooltips.power-profile", {
-                              "profile": PowerProfileService.getModeName(currentMode)
-                            }))
-  tooltipDirection: BarService.getTooltipDirection(screen?.name)
-  handleWheel: true
-
-  onClicked: PowerProfileService.cycleProfile()
-  onWheel: angleDelta => {
-             if (angleDelta > 0) {
-               PowerProfileService.cycleProfileReverse();
-             } else if (angleDelta < 0) {
-               PowerProfileService.cycleProfile();
-             }
-           }
+  implicitWidth: visible ? pill.width : 0
+  implicitHeight: visible ? pill.height : 0
 
   NPopupContextMenu {
     id: contextMenu
@@ -108,7 +83,41 @@ NIconButton {
                  }
   }
 
-  onRightClicked: {
-    PanelService.showContextMenu(contextMenu, root, screen);
+  BarPill {
+    id: pill
+    screen: root.screen
+    iconPosition: "left"
+    oppositeDirection: BarService.getPillDirection(root)
+    customBackgroundColor: root.currentMode === "balanced" ? "transparent" : Color.mPrimary
+    customIconColor: root.currentMode === "balanced" ? Color.resolveColorKeyOptional(root.iconColorKey) : Color.mOnPrimary
+    customTextColor: root.currentMode === "balanced" ? Color.resolveColorKeyOptional(root.textColorKey) : Color.mOnPrimary
+    icon: PowerProfileService.getModeIcon(root.currentMode)
+    text: PowerProfileService.pendingMode !== ""
+          ? `${PowerProfileService.getModeName(PowerProfileService.pendingMode)} (${PowerProfileService.pendingSeconds}s)`
+          : PowerProfileService.getModeName(root.currentMode)
+    autoHide: false
+    forceOpen: !isBarVertical && root.displayMode === "alwaysShow"
+    forceClose: isBarVertical || root.displayMode === "alwaysHide" || text === ""
+    tooltipText: PowerProfileService.pendingMode !== ""
+                 ? I18n.tr("toast.power-profile.switching-countdown", {
+                             "mode": PowerProfileService.getModeName(PowerProfileService.pendingMode),
+                             "seconds": PowerProfileService.pendingSeconds
+                           })
+                 : (root.currentMode === "powersaving"
+                    ? I18n.tr("tooltips.power-saving-enabled")
+                    : I18n.tr("tooltips.power-profile", {
+                                "profile": PowerProfileService.getModeName(root.currentMode)
+                              }))
+    onClicked: PowerProfileService.cycleProfile()
+    onWheel: delta => {
+               if (delta > 0) {
+                 PowerProfileService.cycleProfileReverse();
+               } else if (delta < 0) {
+                 PowerProfileService.cycleProfile();
+               }
+             }
+    onRightClicked: {
+      PanelService.showContextMenu(contextMenu, pill, screen);
+    }
   }
 }
