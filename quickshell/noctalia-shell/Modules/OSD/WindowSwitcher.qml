@@ -33,13 +33,30 @@ Variants {
     visible: showOnThisScreen
     color: "transparent"
 
-    onVisibleChanged: {
-      if (visible) {
-        keyCatcher.forceActiveFocus();
+    property bool animateTransitions: false
+
+    Timer {
+      id: animEnableTimer
+      interval: 25
+      repeat: false
+      onTriggered: {
+        if (switcherWindow.visible)
+          switcherWindow.animateTransitions = true;
       }
     }
 
-    WlrLayershell.namespace: "noctalia-window-switcher-" + (screenName || "default")
+    onVisibleChanged: {
+      if (visible) {
+        animateTransitions = false;
+        keyCatcher.forceActiveFocus();
+        animEnableTimer.restart();
+      } else {
+        animEnableTimer.stop();
+        animateTransitions = false;
+      }
+    }
+
+    WlrLayershell.namespace: "noctalia-window-switcher"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
     WlrLayershell.keyboardFocus: showOnThisScreen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
@@ -180,20 +197,23 @@ Variants {
             z: isActiveRow ? 10 : (5 - absOffset)
 
             Behavior on y {
+              enabled: switcherWindow.animateTransitions
               NumberAnimation {
-                duration: 240
+                duration: 110
                 easing.type: Easing.OutCubic
               }
             }
             Behavior on scale {
+              enabled: switcherWindow.animateTransitions
               NumberAnimation {
-                duration: 240
+                duration: 110
                 easing.type: Easing.OutCubic
               }
             }
             Behavior on opacity {
+              enabled: switcherWindow.animateTransitions
               NumberAnimation {
-                duration: 200
+                duration: 80
                 easing.type: Easing.OutCubic
               }
             }
@@ -245,8 +265,9 @@ Variants {
               }
 
               Behavior on x {
+                enabled: switcherWindow.animateTransitions
                 NumberAnimation {
-                  duration: 220
+                  duration: 110
                   easing.type: Easing.OutCubic
                 }
               }
@@ -278,20 +299,23 @@ Variants {
                                 : Qt.alpha(Color.mOutline, 0.35)
 
                   Behavior on width {
+                    enabled: switcherWindow.animateTransitions
                     NumberAnimation {
-                      duration: 180
+                      duration: 100
                       easing.type: Easing.OutCubic
                     }
                   }
                   Behavior on height {
+                    enabled: switcherWindow.animateTransitions
                     NumberAnimation {
-                      duration: 180
+                      duration: 100
                       easing.type: Easing.OutCubic
                     }
                   }
                   Behavior on border.color {
+                    enabled: switcherWindow.animateTransitions
                     ColorAnimation {
-                      duration: 140
+                      duration: 80
                     }
                   }
 
@@ -311,14 +335,18 @@ Variants {
                       color: Qt.alpha(Color.mSurfaceVariant, 0.55)
                     }
 
-                    // Captured Wayland toplevel thumbnail (works across all tags/workspaces)
-                    NImageRounded {
+                    // Direct Image (no offscreen ShaderEffect pass) for fast first-frame rendering
+                    Image {
                       id: livePreview
                       anchors.fill: parent
                       anchors.margins: 4
-                      radius: 6
-                      imagePath: card.previewUrl
-                      imageFillMode: Image.PreserveAspectFit
+                      source: card.previewUrl
+                      fillMode: Image.PreserveAspectFit
+                      asynchronous: true
+                      mipmap: true
+                      smooth: true
+                      cache: true
+                      visible: card.previewUrl !== "" && status === Image.Ready
                     }
 
                     // Fallback app icon shown briefly until preview BMP finishes capturing/loading

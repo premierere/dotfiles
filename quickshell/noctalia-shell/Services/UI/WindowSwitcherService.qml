@@ -45,7 +45,9 @@ Singleton {
 
   Process {
     id: captureProcess
-    running: false
+    command: ["python3", root._captureScriptPath, "--daemon", root._previewDir]
+    stdinEnabled: true
+    running: true
 
     stdout: SplitParser {
       onRead: line => {
@@ -63,11 +65,58 @@ Singleton {
         }
       }
     }
+
+    onExited: {
+      captureRestartTimer.restart();
+    }
+  }
+
+  Timer {
+    id: captureRestartTimer
+    interval: 1000
+    repeat: false
+    onTriggered: {
+      if (!captureProcess.running)
+        captureProcess.running = true;
+    }
+  }
+
+  Timer {
+    id: prewarmTimer
+    interval: 450
+    repeat: false
+    onTriggered: {
+      if (!root.active)
+        root.capturePreviews();
+    }
+  }
+
+  Timer {
+    id: bootPrewarmTimer
+    interval: 1500
+    repeat: false
+    running: true
+    onTriggered: {
+      if (!root.active)
+        root.capturePreviews();
+    }
+  }
+
+  Connections {
+    target: CompositorService
+    function onWindowListChanged() {
+      if (!root.active)
+        prewarmTimer.restart();
+    }
+    function onActiveWindowChanged() {
+      if (!root.active)
+        prewarmTimer.restart();
+    }
   }
 
   Timer {
     id: captureDelayTimer
-    interval: 40
+    interval: 35
     repeat: false
     onTriggered: {
       if (root.active)
@@ -78,10 +127,10 @@ Singleton {
   Process {
     id: fifoReader
     command: [
-      "sh",
+      "python3",
+      "-u",
       "-c",
-      "b=\"$1\"; rm -f \"$b.fifo\" \"$b.armed\"; mkfifo \"$b.fifo\"; exec 3<>\"$b.fifo\"; while IFS= read -r line <&3; do printf '%s\\n' \"$line\"; done",
-      "sh",
+      "import ctypes,os,signal,sys\ntry: ctypes.CDLL('libc.so.6').prctl(1,signal.SIGTERM)\nexcept Exception: pass\nb=sys.argv[1]\nfor s in ('.fifo','.armed'):\n  try: os.unlink(b+s)\n  except FileNotFoundError: pass\nos.mkfifo(b+'.fifo',0o600)\nfd=os.open(b+'.fifo',os.O_RDWR)\nwith os.fdopen(fd,'r',buffering=1) as f:\n  for line in f:\n    sys.stdout.write(line)\n    sys.stdout.flush()",
       root._fifoBase
     ]
     running: true
@@ -129,14 +178,17 @@ Singleton {
   function init() {
     if (!fifoReader.running)
       fifoReader.running = true;
+    if (!captureProcess.running)
+      captureProcess.running = true;
   }
 
   function capturePreviews() {
-    if (captureProcess.running)
+    if (!captureProcess.running) {
+      captureProcess.running = true;
       return;
+    }
     _captureRev += 1;
-    captureProcess.command = ["python3", _captureScriptPath, _previewDir, String(_captureRev)];
-    captureProcess.running = true;
+    captureProcess.write(String(_captureRev) + "\n");
   }
 
   function getPreviewUrl(win) {
@@ -354,18 +406,18 @@ Singleton {
   }
 
   function confirm() {
-    captureDelayTimer.stop();
-    _clearArmed();
-    if (!active)
-      return;
     const win = selectedWindow;
+    if (active && win) {
+      CompositorService.focusWindow(win);
+    }
+    captureDelayTimer.stop();
     active = false;
     windows = [];
     workspaceGroups = [];
     selectedIndex = 0;
-    if (win) {
-      CompositorService.focusWindow(win);
-    }
+    _clearArmed();
+    if (win)
+      prewarmTimer.restart();
   }
 
   function cancel() {
