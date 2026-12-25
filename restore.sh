@@ -37,10 +37,6 @@ PACMAN_PKGS=(
     lib32-mangohud
     rsync
     git
-    fcitx5
-    fcitx5-configtool
-    fcitx5-gtk
-    fcitx5-qt
     ttf-jetbrains-mono-nerd
     ttf-cascadia-code-nerd
 )

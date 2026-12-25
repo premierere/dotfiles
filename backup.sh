@@ -46,7 +46,6 @@ sync_dir "$CONFIG_DIR/fastfetch" "$DOTFILES_DIR/.config/fastfetch"
 sync_dir "$CONFIG_DIR/fontconfig" "$DOTFILES_DIR/.config/fontconfig"
 sync_dir "$CONFIG_DIR/gtk-3.0" "$DOTFILES_DIR/.config/gtk-3.0"
 sync_dir "$CONFIG_DIR/gtk-4.0" "$DOTFILES_DIR/.config/gtk-4.0"
-sync_dir "$CONFIG_DIR/fcitx5" "$DOTFILES_DIR/.config/fcitx5"
 sync_dir "$CONFIG_DIR/MangoHud" "$DOTFILES_DIR/.config/MangoHud"
 sync_dir "$CONFIG_DIR/environment.d" "$DOTFILES_DIR/.config/environment.d"
 

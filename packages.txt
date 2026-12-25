@@ -35,11 +35,6 @@ lib32-mangohud
 rsync
 git
 
-# --- Input Method (Vietnamese) ---
-fcitx5
-fcitx5-configtool
-fcitx5-gtk
-fcitx5-qt
 
 # --- Fonts ---
 ttf-jetbrains-mono-nerd
