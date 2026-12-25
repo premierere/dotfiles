@@ -392,24 +392,6 @@ Variants {
                         applyUiScale: false
                         color: card.isSelected ? Color.mOnSurface : Color.mOnSurfaceVariant
                       }
-
-                      Rectangle {
-                        Layout.preferredWidth: wsMiniText.implicitWidth + 12
-                        Layout.preferredHeight: 18
-                        radius: 4
-                        color: card.isSelected ? Color.mPrimary : Qt.alpha(Color.mOutline, 0.30)
-
-                        NText {
-                          id: wsMiniText
-                          anchors.centerIn: parent
-                          text: "WS " + String(card.modelData.tagIdx)
-                          pointSize: 7
-                          family: "Google Sans Flex"
-                          font.weight: Style.fontWeightBold
-                          applyUiScale: false
-                          color: card.isSelected ? Color.mOnPrimary : Color.mOnSurfaceVariant
-                        }
-                      }
                     }
                   }
 
