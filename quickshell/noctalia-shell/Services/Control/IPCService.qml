@@ -52,6 +52,12 @@ Singleton {
     function prev() {
       WindowSwitcherService.step(-1);
     }
+    function nextWorkspace() {
+      WindowSwitcherService.stepWorkspace(1);
+    }
+    function prevWorkspace() {
+      WindowSwitcherService.stepWorkspace(-1);
+    }
     function confirm() {
       WindowSwitcherService.confirm();
     }

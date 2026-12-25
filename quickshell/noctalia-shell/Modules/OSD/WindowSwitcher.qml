@@ -89,10 +89,16 @@ Variants {
 
       Keys.onPressed: event => {
         if (event.key === Qt.Key_Tab) {
-          WindowSwitcherService.step((event.modifiers & Qt.ShiftModifier) ? -1 : 1);
+          if (event.modifiers & Qt.MetaModifier)
+            WindowSwitcherService.stepWorkspace((event.modifiers & Qt.ShiftModifier) ? -1 : 1);
+          else
+            WindowSwitcherService.step((event.modifiers & Qt.ShiftModifier) ? -1 : 1);
           event.accepted = true;
         } else if (event.key === Qt.Key_Backtab) {
-          WindowSwitcherService.step(-1);
+          if (event.modifiers & Qt.MetaModifier)
+            WindowSwitcherService.stepWorkspace(-1);
+          else
+            WindowSwitcherService.step(-1);
           event.accepted = true;
         } else if (event.key === Qt.Key_Right) {
           WindowSwitcherService.step(1);
