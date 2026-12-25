@@ -18,6 +18,7 @@ Singleton {
 
   readonly property string _captureScriptPath: Quickshell.shellDir + "/Scripts/python/capture-windows.py"
   readonly property string _previewDir: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/noctalia-winpreviews"
+  readonly property string _fifoBase: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/noctalia-winsw"
 
   readonly property var selectedWindow: (active && selectedIndex >= 0 && selectedIndex < windows.length) ? windows[selectedIndex] : null
 
@@ -64,8 +65,70 @@ Singleton {
     }
   }
 
+  Timer {
+    id: captureDelayTimer
+    interval: 40
+    repeat: false
+    onTriggered: {
+      if (root.active)
+        root.capturePreviews();
+    }
+  }
+
+  Process {
+    id: fifoReader
+    command: [
+      "sh",
+      "-c",
+      "b=\"$1\"; rm -f \"$b.fifo\" \"$b.armed\"; mkfifo \"$b.fifo\"; exec 3<>\"$b.fifo\"; while IFS= read -r line <&3; do printf '%s\\n' \"$line\"; done",
+      "sh",
+      root._fifoBase
+    ]
+    running: true
+
+    stdout: SplitParser {
+      onRead: line => {
+        root._handleCommand(line.trim());
+      }
+    }
+
+    onExited: {
+      fifoRestartTimer.restart();
+    }
+  }
+
+  Timer {
+    id: fifoRestartTimer
+    interval: 500
+    repeat: false
+    onTriggered: {
+      if (!fifoReader.running)
+        fifoReader.running = true;
+    }
+  }
+
+  function _clearArmed() {
+    Quickshell.execDetached(["rm", "-f", _fifoBase + ".armed"]);
+  }
+
+  function _handleCommand(cmd) {
+    if (cmd === "next")
+      step(1);
+    else if (cmd === "prev")
+      step(-1);
+    else if (cmd === "nextWorkspace")
+      stepWorkspace(1);
+    else if (cmd === "prevWorkspace")
+      stepWorkspace(-1);
+    else if (cmd === "confirm")
+      confirm();
+    else if (cmd === "cancel")
+      cancel();
+  }
+
   function init() {
-    // Initialization hook kept for symmetry with other UI singletons
+    if (!fifoReader.running)
+      fifoReader.running = true;
   }
 
   function capturePreviews() {
@@ -206,7 +269,7 @@ Singleton {
       }
 
       active = true;
-      capturePreviews();
+      captureDelayTimer.restart();
       return;
     }
 
@@ -266,7 +329,7 @@ Singleton {
       }
 
       active = true;
-      capturePreviews();
+      captureDelayTimer.restart();
       return;
     }
 
@@ -291,6 +354,8 @@ Singleton {
   }
 
   function confirm() {
+    captureDelayTimer.stop();
+    _clearArmed();
     if (!active)
       return;
     const win = selectedWindow;
@@ -304,6 +369,8 @@ Singleton {
   }
 
   function cancel() {
+    captureDelayTimer.stop();
+    _clearArmed();
     active = false;
     windows = [];
     workspaceGroups = [];
