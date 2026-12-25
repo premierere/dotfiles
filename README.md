@@ -15,7 +15,6 @@ MangoWM port of the CachyOS / Arch + Niri + Noctalia Shell + Ghostty rice, prese
 - **Terminals:** [Ghostty](https://ghostty.org/) (default), [Kitty](https://sw.kovidgoyal.net/kitty/), [Alacritty](https://alacritty.org/)
 - **Shell:** Fish
 - **Fonts:** Google Sans Flex, JetBrainsMono Nerd Font, Cascadia Code Nerd Font
-- **Input Method:** Fcitx5 (Ngó Sen)
 - **System Fetch:** Fastfetch
 
 ## 📁 Repository Structure
@@ -34,7 +33,6 @@ MangoWM port of the CachyOS / Arch + Niri + Noctalia Shell + Ghostty rice, prese
 │   ├── fontconfig/        # Font rules (Google Sans Flex fallback)
 │   ├── gtk-3.0/           # GTK 3 theme settings
 │   ├── gtk-4.0/           # GTK 4 theme settings
-│   ├── fcitx5/            # Vietnamese IME configuration
 │   ├── MangoHud/          # Gaming overlay configuration
 │   └── environment.d/     # Default environment (TERMINAL=ghostty)
 ├── quickshell/
