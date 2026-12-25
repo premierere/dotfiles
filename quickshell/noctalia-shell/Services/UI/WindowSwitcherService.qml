@@ -160,42 +160,48 @@ Singleton {
     return groups;
   }
 
+  function _openSession() {
+    const list = _collectOrderedWindows();
+    if (list.length === 0)
+      return false;
+
+    windows = list;
+    workspaceGroups = _buildGroups(list);
+    return true;
+  }
+
   function step(delta) {
     const d = delta < 0 ? -1 : 1;
 
     if (!active) {
-      const list = _collectOrderedWindows();
-      if (list.length === 0)
+      if (!_openSession())
         return;
 
-      windows = list;
-      workspaceGroups = _buildGroups(list);
-
       let focusedIdx = -1;
-      for (let i = 0; i < list.length; i++) {
-        if (list[i].isFocused) {
+      for (let i = 0; i < windows.length; i++) {
+        if (windows[i].isFocused) {
           focusedIdx = i;
           break;
         }
       }
 
       if (focusedIdx >= 0) {
-        selectedIndex = (focusedIdx + d + list.length) % list.length;
+        selectedIndex = (focusedIdx + d + windows.length) % windows.length;
       } else {
         const curWs = CompositorService.getCurrentWorkspace();
         const curTag = curWs && curWs.idx !== undefined ? curWs.idx : 1;
         if (d > 0) {
-          const nextIdx = list.findIndex(w => w.tagIdx > curTag);
+          const nextIdx = windows.findIndex(w => w.tagIdx > curTag);
           selectedIndex = nextIdx >= 0 ? nextIdx : 0;
         } else {
           let prevIdx = -1;
-          for (let i = list.length - 1; i >= 0; i--) {
-            if (list[i].tagIdx < curTag) {
+          for (let i = windows.length - 1; i >= 0; i--) {
+            if (windows[i].tagIdx < curTag) {
               prevIdx = i;
               break;
             }
           }
-          selectedIndex = prevIdx >= 0 ? prevIdx : (list.length - 1);
+          selectedIndex = prevIdx >= 0 ? prevIdx : (windows.length - 1);
         }
       }
 
@@ -213,9 +219,66 @@ Singleton {
   }
 
   function stepWorkspace(delta) {
-    if (!active || workspaceGroups.length <= 1)
-      return;
     const d = delta < 0 ? -1 : 1;
+
+    if (!active) {
+      if (!_openSession())
+        return;
+
+      let curTag = -1;
+      for (let i = 0; i < windows.length; i++) {
+        if (windows[i].isFocused) {
+          curTag = windows[i].tagIdx;
+          break;
+        }
+      }
+      if (curTag < 0) {
+        const curWs = CompositorService.getCurrentWorkspace();
+        curTag = curWs && curWs.idx !== undefined ? curWs.idx : 1;
+      }
+
+      let curGrpIdx = -1;
+      for (let i = 0; i < workspaceGroups.length; i++) {
+        if (workspaceGroups[i].tagIdx === curTag) {
+          curGrpIdx = i;
+          break;
+        }
+      }
+
+      let targetGroupIdx = 0;
+      if (workspaceGroups.length > 0) {
+        if (curGrpIdx >= 0) {
+          targetGroupIdx = (curGrpIdx + d + workspaceGroups.length) % workspaceGroups.length;
+        } else if (d > 0) {
+          const nextGrp = workspaceGroups.findIndex(g => g.tagIdx > curTag);
+          targetGroupIdx = nextGrp >= 0 ? nextGrp : 0;
+        } else {
+          let prevGrp = -1;
+          for (let i = workspaceGroups.length - 1; i >= 0; i--) {
+            if (workspaceGroups[i].tagIdx < curTag) {
+              prevGrp = i;
+              break;
+            }
+          }
+          targetGroupIdx = prevGrp >= 0 ? prevGrp : (workspaceGroups.length - 1);
+        }
+        selectedIndex = workspaceGroups[targetGroupIdx].startIndex;
+      }
+
+      active = true;
+      capturePreviews();
+      return;
+    }
+
+    if (workspaceGroups.length === 0) {
+      cancel();
+      return;
+    }
+    if (workspaceGroups.length === 1) {
+      selectedIndex = workspaceGroups[0].startIndex;
+      return;
+    }
+
     const nextGroupIdx = (activeGroupIndex + d + workspaceGroups.length) % workspaceGroups.length;
     selectedIndex = workspaceGroups[nextGroupIdx].startIndex;
   }
