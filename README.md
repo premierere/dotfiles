@@ -1,6 +1,6 @@
 # Dotfiles (CachyOS / Arch + Noctalia Shell)
 
-Personal Linux rice repository supporting multiple Wayland compositors with a shared **Noctalia Shell** (custom Quickshell v4 fork), **Ghostty / Kitty / Alacritty** theming, **Fish**, **Fastfetch**, **Fcitx5 (Ngó Sen)**, and **Google Sans Flex** + **CaskaydiaCove Nerd Font**.
+Personal Linux rice repository supporting multiple Wayland compositors with a shared **Noctalia Shell** (custom Quickshell v4 fork), **Ghostty / Kitty / Alacritty** theming, **Fish**, **Fastfetch**, and **Google Sans Flex** + **CaskaydiaCove Nerd Font**.
 
 ## 🌿 Branches
 
@@ -19,7 +19,7 @@ Personal Linux rice repository supporting multiple Wayland compositors with a sh
   - Unified Power Modes (`Balanced` / `Performance` / `Power Saving`) with 5s countdown toast & hardware hooks
   - Bootloader reboot selector (`BootLoaderService`) & smooth brightness ramp
 - **Terminals & Shell:** Ghostty (default, with cursor trail shaders), Kitty, Alacritty, Fish, Fastfetch
-- **Fonts & IME:** Google Sans Flex, JetBrainsMono Nerd Font, CaskaydiaCove Nerd Font, Fcitx5 (Ngó Sen)
+- **Fonts:** Google Sans Flex, JetBrainsMono Nerd Font, CaskaydiaCove Nerd Font
 
 ## 🚀 Quick Start
 
