@@ -1,78 +1,118 @@
-# Dotfiles (Personal Rice Backup)
+# My Niri Rice
 
-Private backup repository for my Linux rice configuration (CachyOS / Arch + Niri + Noctalia Shell + Kitty).
+This is my Niri setup on CachyOS (should also work on Arch with minor tweaks).
 
-## 🖥️ System & Components
+Paired with a modified [Noctalia Shell](https://github.com/noctalia-dev/noctalia-shell) (Quickshell).
 
-- **Compositor:** [Niri](https://github.com/YaLTeR/niri) (Scrollable-tiling Wayland compositor)
-- **Bar & Shell:** [Noctalia Shell](https://github.com/noctalia-dev/noctalia-shell) (Quickshell-based)
-  - Custom Lunar Calendar (Âm lịch Việt Nam)
-  - Weather widget with location & centered layout
-  - Weather icon & temp on bar (matching status icons)
-  - Custom Top Pill OSD (workspace & focused app switch indicator)
-  - Application icons in notification popups and notification history
-- **Terminals:**
-  - [Kitty](https://sw.kovidgoyal.net/kitty/) (Default terminal)
-  - [Ghostty](https://ghostty.org/)
-  - [Alacritty](https://alacritty.org/)
-- **Shell:** Fish
-- **Fonts:** Google Sans Flex, JetBrainsMono Nerd Font
-- **System Fetch:** Fastfetch
+List of required software:
+- CachyOS or Arch Linux
+- niri
+- xwayland-satellite
+- noctalia-qs (official repo on CachyOS, or `noctalia-qs-legacy-v4` from AUR on plain Arch)
+- swaylock
+- wl-clipboard
+- cliphist
+- brightnessctl
+- playerctl
+- pipewire
+- wireplumber
+- pavucontrol
+- power-profiles-daemon
+- wlr-randr
+- imagemagick
+- ffmpeg
+- xdg-utils
+- polkit
+- kitty (default terminal), ghostty, alacritty
+- fish
+- fastfetch
+- mangohud and lib32-mangohud
+- scx-tools / scx-scheds and gamemode (optional, used by game mode)
+- rsync, git
+- fonts: Google Sans Flex (included in `fonts/`), ttf-jetbrains-mono-nerd, ttf-cascadia-code-nerd
 
-## 📁 Repository Structure
+Scripts included in `.local/bin/`:
+- `niri-toggle-desktop`: peeks at the desktop on the current workspace
+- `niri-game-fullscreen-ws`: watches `niri msg -j event-stream` and moves fullscreen games to the nearest empty workspace
+- `noctalia-game-mode`: toggles gaming overrides (`.config/niri/gamemode.kdl`), `scx_lavd` in gaming mode, `gamemoded`, and max fan speed
+- `noctalia-performance-mode`: performance profile with max fan speed, max Intel iGPU / NVIDIA clocks, and `gamemoded`
+- `noctalia-power-saving-mode`: drops CPU/iGPU/NVIDIA clocks, caps brightness, and applies power-saving sysfs tweaks
+- `noctalia-brightness`: brightness wrapper that respects the power-saving brightness cap
 
-```
-.
-├── .config/
-│   ├── niri/          # Niri keybindings, window rules, layout
-│   ├── noctalia/      # Noctalia settings, colors, plugins
-│   ├── ghostty/       # Ghostty terminal config, shaders, themes
-│   ├── kitty/         # Kitty terminal config & themes
-│   ├── alacritty/     # Alacritty configuration
-│   ├── fish/          # Fish shell configuration
-│   ├── fastfetch/     # Fastfetch configuration & ASCII art
-│   ├── fontconfig/    # Font rules (Google Sans Flex fallback)
-│   ├── gtk-3.0/       # GTK 3 theme settings
-│   ├── gtk-4.0/       # GTK 4 theme settings
-│   ├── MangoHud/      # Gaming overlay configuration
-│   └── environment.d/ # Default environment (TERMINAL=kitty)
-├── quickshell/
-│   └── noctalia-shell/ # Complete custom Noctalia Shell source
-├── pictures/
-│   └── Wallpapers/    # Curated desktop wallpapers
-├── fonts/
-│   └── GoogleSansFlex.ttf # Google Sans Flex variable font
-├── .local/
-│   └── bin/           # Performance scripts
-├── packages.txt       # Full list of required Pacman & AUR packages
-├── install.sh         # Symlink to restore.sh
-├── restore.sh         # Install packages, fonts & deploy configs
-├── backup.sh          # Sync current system configs into this repo
-└── README.md
-```
+Notes on hardware-specific bits:
+- Fan control in `noctalia-performance-mode` and `noctalia-game-mode` targets an HP laptop `hwmon` node named `hp` (`pwm1_enable`). On other hardware it prints a warning and skips it.
+- `.config/MangoHud/MangoHud.conf` pins `pci_dev=0000:01:00.0` (my RTX 3050 laptop GPU). Change or remove that line if your GPU is at a different PCI address.
 
-## 🚀 Usage
-
-### 1. Fresh Install / Full Setup (Packages + Configs)
-To install all required packages (Pacman & AUR), install fonts, and deploy all dotfiles on a fresh machine:
+Install:
 ```bash
+git clone -b niri https://github.com/premierere/dotfiles.git ~/dotfiles
+cd ~/dotfiles
 ./install.sh
-# or ./restore.sh
 ```
 
-**Options:**
-- `./restore.sh`: Full installation (checks/installs packages, auto-detects or lets you choose a login manager if missing, restores fonts & configs).
-- `./restore.sh --skip-packages` (or `-s`): Restore configs and fonts without checking packages or login manager.
-- `./restore.sh --packages-only` (or `-p`): Only install required packages and login manager.
-- `./restore.sh --login-manager=<name>`: Pre-select login manager if none is installed (`ly`, `sddm`, `gdm`, `tuigreet`, `lightdm`, `skip`).
+Other flags for `./restore.sh` (which `install.sh` symlinks to):
+- `./restore.sh --skip-packages` (`-s`): only restore configs and fonts
+- `./restore.sh --packages-only` (`-p`): only install packages and login manager
+- `./restore.sh --login-manager=<name>`: pick one if none exists (`ly`, `sddm`, `gdm`, `tuigreet`, `lightdm`, `skip`)
 
-### 2. Backup updates
-To sync all current machine configurations into this repo:
-```bash
-./backup.sh
-```
+The repo uses `__HOME__` placeholders in static config files and `restore.sh` replaces them with your `$HOME` when copying.
 
-To backup, commit, and push directly to GitHub in one command:
-```bash
-./backup.sh --push
-```
+Note: other branch [`mangowm`](https://github.com/premierere/dotfiles/tree/mangowm) has the MangoWM version of this same setup.
+
+Feel free to use anything from this (or all of it) for whatever you want.
+
+Keybinds (`Mod` = Super):
+- Mod + Space => Application launcher
+- Mod + M => Wallpaper selector
+- Mod + X => Session / power menu
+- Mod + Shift + / => Show hotkey overlay
+- Mod + Q => Close window
+- Mod + D => Peek desktop
+- Mod + Return => Open terminal (kitty)
+- Mod + B => Open default browser
+- Mod + E => Open file manager / home folder
+- Mod + S => Open default text editor
+- Super + Alt + L => Lock screen (swaylock)
+- Super + Alt + S => Toggle orca screen reader
+
+- Mod + O => Toggle overview
+- Alt + Tab / Alt + Shift + Tab => Window switcher (disabled while focused window is fullscreen)
+- Mod + Tab / Mod + Shift + Tab => Workspace switcher
+
+- Mod + Arrows / H J K L => Focus column / window
+- Mod + Ctrl + Arrows / H J K L => Move column / window
+- Mod + Home / End => First / last column
+- Mod + Shift + Arrows / H J K L => Focus monitor
+- Mod + Shift + Ctrl + Arrows / H J K L => Move column to monitor
+
+- Mod + Page_Down / Page_Up / U / I => Switch workspace
+- Mod + Ctrl + Page_Down / Page_Up / U / I => Move column to workspace
+- Mod + Shift + Page_Down / Page_Up / U / I => Reorder workspace
+- Mod + 1..9 => Switch to workspace 1..9
+- Mod + Ctrl + 1..9 => Move column to workspace 1..9
+
+- Mod + [ / ] => Consume or expel window
+- Mod + , / . => Consume / expel window into column
+- Mod + R / Shift + R / Ctrl + R => Column width / window height presets / reset height
+- Mod + F => Maximize column
+- Mod + Shift + F => Fullscreen window
+- Mod + Ctrl + F => Expand column to available width
+- Mod + T => Center column
+- Mod + Ctrl + C => Center visible columns
+- Mod + - / = => Resize column width
+- Mod + Shift + - / = => Resize window height
+- Mod + V => Toggle floating
+- Mod + Shift + V => Switch focus between floating and tiling
+- Mod + W => Toggle tabbed column
+
+- Mod + Shift + S => Screenshot region
+- Ctrl + Print => Screenshot screen
+- Alt + Print => Screenshot window
+
+- Mod + Escape => Toggle keyboard shortcuts inhibit
+- Mod + Shift + G => Toggle Game Mode
+- Mod + Shift + P => Power off monitors
+- Mod + Shift + E / Ctrl + Alt + Delete => Quit Niri
+
+- XF86Audio* => Volume / mute / media controls (wpctl / playerctl)
+- XF86MonBrightnessUp / Down => Brightness (noctalia-brightness)
