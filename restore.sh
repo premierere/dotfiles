@@ -41,10 +41,14 @@ PACMAN_PKGS=(
     ttf-cascadia-code-nerd
 )
 
-AUR_PKGS=(
-    noctalia-qs-legacy-v4
-    noctalia-legacy-v4
-)
+AUR_PKGS=()
+if ! command -v qs &>/dev/null; then
+    if pacman -Si noctalia-qs &>/dev/null; then
+        PACMAN_PKGS+=(noctalia-qs)
+    else
+        AUR_PKGS+=(noctalia-qs-legacy-v4)
+    fi
+fi
 
 SKIP_PACKAGES=false
 PACKAGES_ONLY=false

@@ -20,9 +20,9 @@ ffmpeg
 xdg-utils
 polkit
 
-# --- Shell & Bar (AUR) ---
-noctalia-qs-legacy-v4
-noctalia-legacy-v4
+# --- Shell & Bar ---
+# CachyOS provides `noctalia-qs` in official repos; standard Arch falls back to AUR `noctalia-qs-legacy-v4`
+noctalia-qs
 
 # --- Terminals & CLI ---
 ghostty
