@@ -782,6 +782,8 @@ Singleton {
       property string screenUnlock: ""
       property string performanceModeEnabled: ""
       property string performanceModeDisabled: ""
+      property string gameModeEnabled: ""
+      property string gameModeDisabled: ""
       property string powerSavingModeEnabled: ""
       property string powerSavingModeDisabled: ""
       property string startup: ""

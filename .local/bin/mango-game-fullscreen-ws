@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Move fullscreen game windows to the nearest empty MangoWM workspace."""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+EXCLUDED_APPIDS = {
+    "steam",
+    "google-chrome",
+    "chromium",
+    "firefox",
+    "kitty",
+    "ghostty",
+    "alacritty",
+    "foot",
+    "wezterm",
+    "vlc",
+    "mpv",
+    "org.kde.dolphin",
+    "code",
+    "obsidian",
+}
+
+GAME_APPID_RE = re.compile(
+    r"(^steam_app_|^gamescope$|\.exe$|lutris|heroic|prismlauncher|minecraft|"
+    r"retroarch|dolphin-emu|pcsx2|rpcs3|ryujinx|yuzu|eden|suyu|cemu|citra|ppsspp|"
+    r"org\.vinegarhq\.sober)",
+    re.IGNORECASE,
+)
+
+GAME_ENV_KEYS = (
+    b"SteamGameId=",
+    b"SteamAppId=",
+    b"PROTON_VERSION=",
+    b"WINEPREFIX=",
+    b"UMU_ID=",
+    b"LUTRIS_GAME_UUID=",
+    b"HEROIC_APP_NAME=",
+    b"DXVK_",
+    b"SDL_GAMECONTROLLERCONFIG=",
+)
+
+GAME_CMD_RE = re.compile(
+    r"(steamapps[/\\]common|\.exe\b|umu-run|gamescope|wine64?-preloader)",
+    re.IGNORECASE,
+)
+
+
+def is_game_client(client: dict) -> bool:
+    appid = (client.get("appid") or "").strip()
+    title = (client.get("title") or "").strip()
+    low_appid = appid.lower()
+
+    if low_appid in EXCLUDED_APPIDS:
+        return False
+
+    if GAME_APPID_RE.search(appid) or "minecraft" in title.lower():
+        return True
+
+    pid = client.get("pid")
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            cmdline = f.read(4096).replace(b"\x00", b" ").decode("utf-8", "ignore")
+        if GAME_CMD_RE.search(cmdline):
+            return True
+    except OSError:
+        pass
+
+    try:
+        with open(f"/proc/{pid}/environ", "rb") as f:
+            env_data = f.read(65536)
+        for key in GAME_ENV_KEYS:
+            if key in env_data:
+                return True
+    except OSError:
+        pass
+
+    return False
+
+
+def get_monitors() -> list[dict]:
+    try:
+        res = subprocess.run(
+            ["mmsg", "get", "all-monitors"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        if res.returncode != 0 or not res.stdout.strip():
+            return []
+        payload = json.loads(res.stdout)
+        return payload.get("monitors") or []
+    except Exception:
+        return []
+
+
+def find_nearest_empty_tag(mon: dict, current_tag: int) -> int | None:
+    tags = mon.get("tags") or []
+    tag_counts = {
+        int(t["index"]): int(t.get("client_count", 0))
+        for t in tags
+        if "index" in t
+    }
+    if not tag_counts or tag_counts.get(current_tag, 0) <= 1:
+        return None
+
+    tag_num = int(mon.get("tag_num") or len(tag_counts) or 9)
+    for dist in range(1, tag_num + 1):
+        for cand in (current_tag + dist, current_tag - dist):
+            if 1 <= cand <= tag_num and tag_counts.get(cand, 1) == 0:
+                return cand
+    return None
+
+
+def move_client_to_empty_tag(client: dict) -> None:
+    cid = client.get("id")
+    tags = client.get("tags") or []
+    if cid is None or not tags:
+        return
+
+    current_tag = int(tags[0])
+    mon_name = client.get("monitor") or ""
+
+    monitors = get_monitors()
+    mon = next((m for m in monitors if m.get("name") == mon_name), None)
+    if mon is None:
+        mon = next((m for m in monitors if m.get("active")), None)
+    if mon is None:
+        return
+
+    target_tag = find_nearest_empty_tag(mon, current_tag)
+    if target_tag is None:
+        return
+
+    active_tags = set(int(t) for t in (mon.get("active_tags") or []))
+    should_follow = bool(client.get("is_focused")) or (current_tag in active_tags)
+
+    if should_follow:
+        subprocess.run(
+            ["mmsg", "dispatch", f"tag,{target_tag},0", f"client,{cid}"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+            check=False,
+        )
+    else:
+        subprocess.run(
+            ["mmsg", "dispatch", f"tagsilent,{target_tag}", f"client,{cid}"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+            check=False,
+        )
+
+
+def acquire_lock() -> object:
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/mango-runtime-{os.getuid()}"
+    os.makedirs(runtime_dir, exist_ok=True)
+    lock_path = os.path.join(runtime_dir, "mango-game-fullscreen-ws.lock")
+    fp = open(lock_path, "w")
+    try:
+        fcntl.flock(fp, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit(0)
+    fp.write(f"{os.getpid()}\n")
+    fp.flush()
+    return fp
+
+
+def run_watch_loop() -> None:
+    prev_fullscreen: dict[int, bool] = {}
+    last_moved_at: dict[int, float] = {}
+
+    while True:
+        proc = subprocess.Popen(
+            ["mmsg", "watch", "all-clients"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            bufsize=1,
+        )
+        assert proc.stdout is not None
+        try:
+            for line in proc.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    payload = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+
+                clients = payload.get("clients")
+                if not isinstance(clients, list):
+                    continue
+
+                seen_ids: set[int] = set()
+                now = time.monotonic()
+                for c in clients:
+                    cid = c.get("id")
+                    if not isinstance(cid, int):
+                        continue
+                    seen_ids.add(cid)
+                    is_fs = bool(c.get("is_fullscreen"))
+                    was_fs = prev_fullscreen.get(cid, False)
+                    prev_fullscreen[cid] = is_fs
+
+                    if is_fs and not was_fs and (now - last_moved_at.get(cid, 0.0) > 1.5):
+                        if is_game_client(c):
+                            last_moved_at[cid] = now
+                            move_client_to_empty_tag(c)
+
+                for stale_id in list(prev_fullscreen):
+                    if stale_id not in seen_ids:
+                        prev_fullscreen.pop(stale_id, None)
+                        last_moved_at.pop(stale_id, None)
+        finally:
+            proc.terminate()
+            proc.wait()
+
+        time.sleep(1.0)
+
+
+def main() -> None:
+    signal.signal(signal.SIGINT, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    _lock_fp = acquire_lock()
+    run_watch_loop()
+
+
+if __name__ == "__main__":
+    main()

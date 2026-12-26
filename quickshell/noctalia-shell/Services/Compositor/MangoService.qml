@@ -275,7 +275,7 @@ Item {
         }
       }
 
-      const winSig = JSON.stringify(windowList.map(w => `${w.id}:${w.workspaceId}:${w.isFocused}:${w.isUrgent}:${w.isVisible}:${w.title}:${w.appId}`));
+      const winSig = JSON.stringify(windowList.map(w => `${w.id}:${w.workspaceId}:${w.isFocused}:${w.fullscreen}:${w.isUrgent}:${w.isVisible}:${w.title}:${w.appId}`));
       if (winSig !== internal.lastWindowSignature) {
         internal.lastWindowSignature = winSig;
         root.windows = windowList;

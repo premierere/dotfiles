@@ -1,0 +1,188 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ACTION="${1:-status}"
+UID_NUM="$(id -u)"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/${UID_NUM}}"
+if [ ! -d "$RUNTIME_DIR" ] && ! mkdir -p "$RUNTIME_DIR" 2>/dev/null; then
+  RUNTIME_DIR="/tmp/noctalia-runtime-${UID_NUM}"
+  mkdir -p "$RUNTIME_DIR"
+fi
+
+LOCK_FILE="${RUNTIME_DIR}/noctalia-game-mode.lock"
+ACTIVE_FILE="${RUNTIME_DIR}/noctalia-game-mode.active"
+GAMEMODE_PID_FILE="/tmp/noctalia_gamemode_mode.pid"
+MANGO_GAMEMODE_CONF="${HOME}/.config/mango/cfg/gamemode.conf"
+
+exec 200>"$LOCK_FILE"
+flock -x 200
+
+reload_mango() {
+  command -v mmsg >/dev/null 2>&1 || return 0
+  if [ -n "${MANGO_INSTANCE_SIGNATURE:-}" ] || pgrep -xu "$UID_NUM" mango >/dev/null 2>&1; then
+    mmsg dispatch reload_config >/dev/null 2>&1 || true
+  fi
+}
+
+write_mango_conf() {
+  local mode="$1"
+  mkdir -p "$(dirname "$MANGO_GAMEMODE_CONF")"
+  if [ "$mode" = "on" ]; then
+    cat > "$MANGO_GAMEMODE_CONF" <<'EOF'
+# | Game Mode Overrides (managed by ~/.local/bin/noctalia-game-mode) |
+# Active: gaming optimizations enabled
+
+monitor_rule = name:eDP-1, width:1920, height:1080, refresh:144.000, x:0, y:0, rr:0, vrr:0
+
+# Gaming & Shader Cache Optimizations
+env = PROTON_ENABLE_NTSYNC,1
+env = __GL_SHADER_DISK_CACHE,1
+env = __GL_SHADER_DISK_CACHE_SKIP_CLEANUP,1
+
+# Disable compositor GPU overhead
+no_radius_when_single = 1
+no_border_when_single = 1
+blur = 0
+shadows = 0
+idle_inhibit_when_fullscreen = 1
+xwayland_persistence = 1
+
+# Gaming window rules (low-latency tearing + skip compositor effects)
+window_rule = force_tearing:1, no_blur:1, no_shadow:1, no_animation:1, is_fullscreen:1
+window_rule = force_tearing:1, no_blur:1, no_shadow:1, no_animation:1, app_id:^steam_app_
+window_rule = force_tearing:1, no_blur:1, no_shadow:1, no_animation:1, app_id:gamescope
+window_rule = force_tearing:1, no_blur:1, no_shadow:1, title:Minecraft
+EOF
+  else
+    cat > "$MANGO_GAMEMODE_CONF" <<'EOF'
+# | Game Mode Overrides (managed by ~/.local/bin/noctalia-game-mode) |
+# Currently inactive.
+EOF
+  fi
+}
+
+set_gamemoded() {
+  command -v gamemoded >/dev/null 2>&1 || return 0
+  if [ "$1" = "on" ]; then
+    if [ -f "$GAMEMODE_PID_FILE" ] && kill -0 "$(cat "$GAMEMODE_PID_FILE" 2>/dev/null)" 2>/dev/null; then
+      return 0
+    fi
+    gamemoded -r </dev/null >/dev/null 2>&1 200>&- &
+    echo $! > "$GAMEMODE_PID_FILE"
+  else
+    if [ -f "$GAMEMODE_PID_FILE" ]; then
+      local gpid
+      gpid="$(cat "$GAMEMODE_PID_FILE" 2>/dev/null || true)"
+      if [ -n "$gpid" ] && kill -0 "$gpid" 2>/dev/null; then
+        kill -INT "$gpid" 2>/dev/null || true
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+          kill -0 "$gpid" 2>/dev/null || break
+          sleep 0.1
+        done
+        if kill -0 "$gpid" 2>/dev/null; then
+          kill "$gpid" 2>/dev/null || true
+        fi
+      fi
+      rm -f "$GAMEMODE_PID_FILE"
+    fi
+  fi
+}
+
+reconcile_power_profile() {
+  [ -n "${NOCTALIA_POWER_PROFILE:-}" ] || return 0
+  command -v powerprofilesctl >/dev/null 2>&1 || return 0
+  local cur
+  cur="$(powerprofilesctl get 2>/dev/null || true)"
+  if [ "$cur" != "$NOCTALIA_POWER_PROFILE" ]; then
+    powerprofilesctl set "$NOCTALIA_POWER_PROFILE" >/dev/null 2>&1 || true
+  fi
+}
+
+find_hp_hwmon() {
+  local f
+  for f in /sys/class/hwmon/hwmon*/name; do
+    if [ "$(cat "$f" 2>/dev/null || true)" = "hp" ]; then
+      dirname "$f"
+      return 0
+    fi
+  done
+  return 1
+}
+
+set_fan() {
+  local hw
+  hw="$(find_hp_hwmon)" || { echo "noctalia-game-mode: hp hwmon không tìm thấy" >&2; return 0; }
+  sudo -n sh -c "echo $1 > '$hw/pwm1_enable'" || {
+    echo "noctalia-game-mode: không ghi được $hw/pwm1_enable" >&2
+    return 0
+  }
+  echo "noctalia-game-mode: pwm1_enable=$1 ($hw)"
+}
+
+set_scx() {
+  command -v scxctl >/dev/null 2>&1 || return 0
+  if [ "$1" = "on" ]; then
+    scxctl switch -s lavd -m gaming >/dev/null 2>&1 || scxctl start -s lavd -m gaming >/dev/null 2>&1 || true
+  else
+    scxctl stop >/dev/null 2>&1 || true
+  fi
+}
+
+enable_gamemode() {
+  printf '1\n' > "$ACTIVE_FILE"
+  set_fan 0
+  write_mango_conf on
+  reload_mango
+  set_scx on
+  set_gamemoded on
+  echo "noctalia-game-mode: ON (max fan + MangoWM gaming overrides + scx_lavd Gaming + gamemoded)"
+}
+
+disable_gamemode() {
+  rm -f "$ACTIVE_FILE"
+  write_mango_conf off
+  reload_mango
+  set_scx off
+  set_gamemoded off
+  set_fan 2
+  reconcile_power_profile
+  echo "noctalia-game-mode: OFF"
+}
+
+case "$ACTION" in
+  on)
+    enable_gamemode
+    ;;
+  off)
+    disable_gamemode
+    ;;
+  toggle)
+    if [ -f "$ACTIVE_FILE" ]; then
+      disable_gamemode
+    else
+      enable_gamemode
+    fi
+    ;;
+  is-active)
+    [ -f "$ACTIVE_FILE" ]
+    ;;
+  status)
+    if [ -f "$ACTIVE_FILE" ]; then
+      echo "game_mode=on"
+    else
+      echo "game_mode=off"
+    fi
+    if command -v scxctl >/dev/null 2>&1; then
+      echo "scx=$(scxctl get 2>/dev/null || echo unknown)"
+    fi
+    if [ -f "$GAMEMODE_PID_FILE" ] && kill -0 "$(cat "$GAMEMODE_PID_FILE" 2>/dev/null)" 2>/dev/null; then
+      echo "gamemoded_pid=$(cat "$GAMEMODE_PID_FILE")"
+    else
+      echo "gamemoded_pid=none"
+    fi
+    ;;
+  *)
+    echo "Usage: $0 {on|off|toggle|is-active|status}" >&2
+    exit 2
+    ;;
+esac

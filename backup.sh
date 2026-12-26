@@ -56,7 +56,7 @@ sync_file "$CONFIG_DIR/xdg-desktop-portal/mango-portals.conf" "$DOTFILES_DIR/.co
 
 # 2. Local scripts
 mkdir -p "$DOTFILES_DIR/.local/bin"
-for script in noctalia-performance-mode noctalia-power-saving-mode noctalia-brightness mango-toggle-desktop mango-screenshot; do
+for script in noctalia-performance-mode noctalia-power-saving-mode noctalia-game-mode noctalia-brightness mango-toggle-desktop mango-screenshot mango-game-fullscreen-ws; do
     if [ -f "$HOME/.local/bin/$script" ]; then
         cp -p "$HOME/.local/bin/$script" "$DOTFILES_DIR/.local/bin/"
     fi
