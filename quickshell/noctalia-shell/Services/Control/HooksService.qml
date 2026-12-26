@@ -135,12 +135,13 @@ Singleton {
       return;
     }
 
+    const homeDir = Quickshell.env("HOME") || "";
     const perfScriptOn = (Settings.data.hooks?.enabled && Settings.data.hooks?.performanceModeEnabled) ? Settings.data.hooks.performanceModeEnabled : "";
     const perfScriptOff = Settings.data.hooks?.performanceModeDisabled || "";
-    const gameScriptOn = ((Settings.data.hooks?.enabled && Settings.data.hooks?.gameModeEnabled) ? Settings.data.hooks.gameModeEnabled : "") || "/home/premierere/.local/bin/noctalia-game-mode on";
-    const gameScriptOff = ((Settings.data.hooks?.enabled && Settings.data.hooks?.gameModeDisabled) ? Settings.data.hooks.gameModeDisabled : "") || "/home/premierere/.local/bin/noctalia-game-mode off";
-    const ecoScriptOn = ((Settings.data.hooks?.enabled && Settings.data.hooks?.powerSavingModeEnabled) ? Settings.data.hooks.powerSavingModeEnabled : "") || "/home/premierere/.local/bin/noctalia-power-saving-mode on";
-    const ecoScriptOff = ((Settings.data.hooks?.enabled && Settings.data.hooks?.powerSavingModeDisabled) ? Settings.data.hooks.powerSavingModeDisabled : "") || "/home/premierere/.local/bin/noctalia-power-saving-mode off";
+    const gameScriptOn = ((Settings.data.hooks?.enabled && Settings.data.hooks?.gameModeEnabled) ? Settings.data.hooks.gameModeEnabled : "") || `${homeDir}/.local/bin/noctalia-game-mode on`;
+    const gameScriptOff = ((Settings.data.hooks?.enabled && Settings.data.hooks?.gameModeDisabled) ? Settings.data.hooks.gameModeDisabled : "") || `${homeDir}/.local/bin/noctalia-game-mode off`;
+    const ecoScriptOn = ((Settings.data.hooks?.enabled && Settings.data.hooks?.powerSavingModeEnabled) ? Settings.data.hooks.powerSavingModeEnabled : "") || `${homeDir}/.local/bin/noctalia-power-saving-mode on`;
+    const ecoScriptOff = ((Settings.data.hooks?.enabled && Settings.data.hooks?.powerSavingModeDisabled) ? Settings.data.hooks.powerSavingModeDisabled : "") || `${homeDir}/.local/bin/noctalia-power-saving-mode off`;
 
     const wantPerf = PowerProfileService.noctaliaPerformanceMode && !!(Settings.data.hooks?.enabled) && (Settings.data.noctaliaPerformance?.hardwareBoost !== false) && perfScriptOn !== "";
     const wantGame = PowerProfileService.gameMode;

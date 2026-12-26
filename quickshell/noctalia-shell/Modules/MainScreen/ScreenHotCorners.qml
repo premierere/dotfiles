@@ -12,7 +12,7 @@ Item {
 
   Process {
     id: desktopToggleProc
-    command: ["/home/premierere/.local/bin/mango-toggle-desktop"]
+    command: [(Quickshell.env("HOME") || "") + "/.local/bin/mango-toggle-desktop"]
     running: false
   }
 

@@ -7,7 +7,7 @@ source /usr/share/cachyos-fish-config/cachyos-config.fish
 #end
 
 # opencode
-fish_add_path /home/premierere/.opencode/bin
+fish_add_path $HOME/.opencode/bin
 
 # homebrew
 if test -x /home/linuxbrew/.linuxbrew/bin/brew
@@ -21,4 +21,4 @@ set -gx TERMINAL kitty
 
 
 # Added by Antigravity CLI installer
-set -gx PATH "/home/premierere/.local/bin" $PATH
+set -gx PATH "$HOME/.local/bin" $PATH

@@ -322,6 +322,8 @@ restore_configs() {
         echo "Restoring ~/.config..."
         mkdir -p "$CONFIG_DIR"
         rsync -av "$DOTFILES_DIR/.config/" "$CONFIG_DIR/"
+        # Expand __HOME__ placeholders to current user's home directory
+        grep -rl "__HOME__" "$CONFIG_DIR" 2>/dev/null | xargs -r sed -i "s|__HOME__|$HOME|g"
     fi
 
     # Restore ~/.local/bin
