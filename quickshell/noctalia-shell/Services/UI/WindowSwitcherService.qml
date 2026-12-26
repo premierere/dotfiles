@@ -105,10 +105,14 @@ Singleton {
   Connections {
     target: CompositorService
     function onWindowListChanged() {
+      if (root.active && root._isFocusedWindowFullscreen())
+        root.cancel();
       if (!root.active)
         prewarmTimer.restart();
     }
     function onActiveWindowChanged() {
+      if (root.active && root._isFocusedWindowFullscreen())
+        root.cancel();
       if (!root.active)
         prewarmTimer.restart();
     }
@@ -289,6 +293,15 @@ Singleton {
     return groups;
   }
 
+  function _isFocusedWindowFullscreen() {
+    for (let i = 0; i < CompositorService.windows.count; i++) {
+      const w = CompositorService.windows.get(i);
+      if (w && w.isFocused && !!w.fullscreen)
+        return true;
+    }
+    return false;
+  }
+
   function _openSession() {
     const list = _collectOrderedWindows();
     if (list.length === 0)
@@ -300,6 +313,11 @@ Singleton {
   }
 
   function step(delta) {
+    if (_isFocusedWindowFullscreen()) {
+      cancel();
+      return;
+    }
+
     const d = delta < 0 ? -1 : 1;
 
     if (!active) {
@@ -348,6 +366,11 @@ Singleton {
   }
 
   function stepWorkspace(delta) {
+    if (_isFocusedWindowFullscreen()) {
+      cancel();
+      return;
+    }
+
     const d = delta < 0 ? -1 : 1;
 
     if (!active) {

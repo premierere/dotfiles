@@ -184,6 +184,7 @@ Item {
                          "appId": win.appId || "",
                          "workspaceId": win.workspaceId || -1,
                          "isFocused": win.focused,
+                         "fullscreen": !!(win.isFullscreen ?? win.fullscreen ?? false),
                          "output": win.output || getWindowOutput(win) || "",
                          "position": {
                            "x": win.isFloating ? floatingWindowPosition : win.positionX,

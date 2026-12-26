@@ -13,7 +13,7 @@ Singleton {
   readonly property bool available: powerProfiles && powerProfiles.hasPerformanceProfile
   property int profile: powerProfiles ? powerProfiles.profile : PowerProfile.Balanced
 
-  // Unified mode identifier: "balanced" | "performance" | "powersaving"
+  // Unified mode identifier: "balanced" | "performance" | "gamemode" | "powersaving"
   readonly property int switchDelaySeconds: 5
   property string pendingMode: ""
   property int pendingSeconds: 0
@@ -21,6 +21,9 @@ Singleton {
   readonly property string currentMode: {
     if (powerSavingMode) {
       return "powersaving";
+    }
+    if (gameMode) {
+      return "gamemode";
     }
     if (noctaliaPerformanceMode) {
       return "performance";
@@ -44,13 +47,16 @@ Singleton {
   // Reflects the pending selection immediately in UI controls while hardware changes wait for countdown
   readonly property string displayMode: pendingMode !== "" ? pendingMode : currentMode
 
-  readonly property var availableModes: ["balanced", "performance", "powersaving"]
+  readonly property var availableModes: ["balanced", "performance", "gamemode", "powersaving"]
 
   // Intended destination mode updated before side-effect properties fire hooks
   property string targetMode: "balanced"
 
-  // Merged with PowerProfile.Performance when powerProfiles is available
-  property bool noctaliaPerformanceMode: powerProfiles ? (powerProfiles.profile === PowerProfile.Performance) : false
+  // Managed explicitly so Game Mode can also use PowerProfile.Performance without enabling Performance Mode hooks
+  property bool noctaliaPerformanceMode: false
+
+  // Volatile game mode (MangoWM gaming overrides + scx_lavd gaming + gamemoded)
+  property bool gameMode: false
 
   // Volatile power saving mode (single unified eco mode: low clocks, capped brightness, configured refresh rate, extra savings)
   property bool powerSavingMode: false
@@ -63,6 +69,7 @@ Singleton {
   property int _dbusReconcileAttempts: 0
   property bool _suppressNextProfileToast: false
   property bool _suppressNextPerfToast: false
+  property bool _suppressNextGameToast: false
   property bool _suppressNextEcoToast: false
 
   Timer {
@@ -151,6 +158,8 @@ Singleton {
     const m = (mode || "").toString().toLowerCase().trim();
     if (m === "powersaving" || m === "power-saving" || m === "eco" || m === "powersaver" || m === "power-saver")
       return "powersaving";
+    if (m === "gamemode" || m === "game-mode" || m === "game")
+      return "gamemode";
     if (m === "performance")
       return "performance";
     if (m === "balanced")
@@ -163,6 +172,8 @@ Singleton {
     switch (m) {
     case "powersaving":
       return I18n.tr("common.power-saving");
+    case "gamemode":
+      return "Game Mode";
     case "performance":
       return I18n.tr("common.performance");
     case "balanced":
@@ -176,6 +187,8 @@ Singleton {
     switch (m) {
     case "powersaving":
       return "battery-eco";
+    case "gamemode":
+      return "device-gamepad-2";
     case "performance":
       return "performance";
     case "balanced":
@@ -230,6 +243,9 @@ Singleton {
 
   function init() {
     Logger.d("PowerProfileService", "Service started");
+    if (available && powerProfiles.profile === PowerProfile.Performance && !gameMode && !powerSavingMode) {
+      noctaliaPerformanceMode = true;
+    }
   }
 
   Timer {
@@ -308,11 +324,16 @@ Singleton {
       return;
 
     const wasEco = powerSavingMode;
+    const wasGame = gameMode;
     targetMode = target;
 
     if (target === "powersaving") {
       _preEcoProfile = PowerProfile.Balanced;
       powerSavingMode = true;
+      if (gameMode) {
+        _suppressNextGameToast = true;
+        gameMode = false;
+      }
       if (noctaliaPerformanceMode) {
         _suppressNextPerfToast = true;
         noctaliaPerformanceMode = false;
@@ -322,10 +343,33 @@ Singleton {
       return;
     }
 
+    if (target === "gamemode") {
+      if (powerSavingMode) {
+        _suppressNextEcoToast = true;
+        powerSavingMode = false;
+      }
+      if (noctaliaPerformanceMode) {
+        _suppressNextPerfToast = true;
+        noctaliaPerformanceMode = false;
+      }
+      if (!gameMode) {
+        gameMode = true;
+      }
+      if (available) {
+        _suppressNextProfileToast = true;
+        _setDbusProfile(PowerProfile.Performance);
+      }
+      return;
+    }
+
     if (target === "performance") {
       if (powerSavingMode) {
         _suppressNextEcoToast = true;
         powerSavingMode = false;
+      }
+      if (gameMode) {
+        _suppressNextGameToast = true;
+        gameMode = false;
       }
       if (!noctaliaPerformanceMode) {
         _suppressNextPerfToast = available;
@@ -340,6 +384,10 @@ Singleton {
       _suppressNextPerfToast = available;
       noctaliaPerformanceMode = false;
     }
+    if (gameMode) {
+      _suppressNextGameToast = true;
+      gameMode = false;
+    }
     if (powerSavingMode) {
       _suppressNextEcoToast = true;
       powerSavingMode = false;
@@ -348,10 +396,10 @@ Singleton {
       if (powerProfiles.profile !== PowerProfile.Balanced || _intendedDbusProfile !== -1 || dbusApplyTimer.running) {
         _suppressNextProfileToast = false;
         _setDbusProfile(PowerProfile.Balanced);
-      } else if (wasEco) {
+      } else if (wasEco || wasGame) {
         _showModeToast(getModeName("balanced"), "balanced");
       }
-    } else if (wasEco) {
+    } else if (wasEco || wasGame) {
       _showModeToast(getModeName("balanced"), "balanced");
     }
   }
@@ -455,7 +503,7 @@ Singleton {
           root._suppressNextEcoToast = true;
           root.powerSavingMode = false;
         }
-        if (!root.noctaliaPerformanceMode) {
+        if (!root.gameMode && !root.noctaliaPerformanceMode) {
           root._suppressNextPerfToast = true;
           root.noctaliaPerformanceMode = true;
         }
@@ -463,6 +511,10 @@ Singleton {
         if (root.noctaliaPerformanceMode) {
           root._suppressNextPerfToast = true;
           root.noctaliaPerformanceMode = false;
+        }
+        if (root.gameMode) {
+          root._suppressNextGameToast = true;
+          root.gameMode = false;
         }
         if (!root.powerSavingMode) {
           root._preEcoProfile = PowerProfile.Balanced;
@@ -473,6 +525,10 @@ Singleton {
         if (root.noctaliaPerformanceMode) {
           root._suppressNextPerfToast = true;
           root.noctaliaPerformanceMode = false;
+        }
+        if (root.gameMode) {
+          root._suppressNextGameToast = true;
+          root.gameMode = false;
         }
         if (root.powerSavingMode) {
           root._suppressNextEcoToast = true;
@@ -513,6 +569,46 @@ Singleton {
       ToastService.showNotice(I18n.tr("toast.noctalia-performance.label"), I18n.tr("toast.noctalia-performance.enabled"), "rocket");
     } else {
       ToastService.showNotice(I18n.tr("toast.noctalia-performance.label"), I18n.tr("toast.noctalia-performance.disabled"), "rocket-off");
+    }
+  }
+
+  // Noctalia Game Mode
+  function toggleGameMode() {
+    setGameMode(displayMode !== "gamemode");
+  }
+
+  function setGameMode(value) {
+    if (value) {
+      setMode("gamemode");
+      return;
+    }
+    if (!gameMode && pendingMode !== "gamemode") {
+      return;
+    }
+    setMode("balanced");
+  }
+
+  onGameModeChanged: {
+    if (gameMode) {
+      if (noctaliaPerformanceMode) {
+        _suppressNextPerfToast = true;
+        noctaliaPerformanceMode = false;
+      }
+      if (powerSavingMode) {
+        _suppressNextEcoToast = true;
+        powerSavingMode = false;
+      }
+      if (_suppressNextGameToast) {
+        _suppressNextGameToast = false;
+      } else {
+        ToastService.showNotice("Game Mode", I18n.tr("toast.power-profile.changed"), "device-gamepad-2");
+      }
+    } else {
+      if (_suppressNextGameToast) {
+        _suppressNextGameToast = false;
+      } else {
+        ToastService.showNotice("Game Mode", I18n.tr("toast.power-profile.changed"), "balanced");
+      }
     }
   }
 

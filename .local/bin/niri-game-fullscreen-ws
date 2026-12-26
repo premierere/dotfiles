@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Move fullscreen game windows to the nearest empty Niri workspace."""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+EXCLUDED_APPIDS = {
+    "steam",
+    "google-chrome",
+    "chromium",
+    "firefox",
+    "kitty",
+    "ghostty",
+    "alacritty",
+    "foot",
+    "wezterm",
+    "vlc",
+    "mpv",
+    "org.kde.dolphin",
+    "code",
+    "obsidian",
+}
+
+GAME_APPID_RE = re.compile(
+    r"(^steam_app_|^gamescope$|\.exe$|lutris|heroic|prismlauncher|minecraft|"
+    r"retroarch|dolphin-emu|pcsx2|rpcs3|ryujinx|yuzu|eden|suyu|cemu|citra|ppsspp|"
+    r"org\.vinegarhq\.sober)",
+    re.IGNORECASE,
+)
+
+GAME_ENV_KEYS = (
+    b"SteamGameId=",
+    b"SteamAppId=",
+    b"PROTON_VERSION=",
+    b"WINEPREFIX=",
+    b"UMU_ID=",
+    b"LUTRIS_GAME_UUID=",
+    b"HEROIC_APP_NAME=",
+    b"DXVK_",
+    b"SDL_GAMECONTROLLERCONFIG=",
+)
+
+GAME_CMD_RE = re.compile(
+    r"(steamapps[/\\]common|\.exe\b|umu-run|gamescope|wine64?-preloader)",
+    re.IGNORECASE,
+)
+
+
+def is_game_window(win: dict) -> bool:
+    appid = (win.get("app_id") or "").strip()
+    title = (win.get("title") or "").strip()
+    low_appid = appid.lower()
+
+    if low_appid in EXCLUDED_APPIDS:
+        return False
+
+    if GAME_APPID_RE.search(appid) or "minecraft" in title.lower():
+        return True
+
+    pid = win.get("pid")
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            cmdline = f.read(4096).replace(b"\x00", b" ").decode("utf-8", "ignore")
+        if GAME_CMD_RE.search(cmdline):
+            return True
+    except OSError:
+        pass
+
+    try:
+        with open(f"/proc/{pid}/environ", "rb") as f:
+            env_data = f.read(65536)
+        for key in GAME_ENV_KEYS:
+            if key in env_data:
+                return True
+    except OSError:
+        pass
+
+    return False
+
+
+def niri_json(subcmd: str) -> list | dict | None:
+    try:
+        res = subprocess.run(
+            ["niri", "msg", "-j", subcmd],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        if res.returncode != 0 or not res.stdout.strip():
+            return None
+        return json.loads(res.stdout)
+    except Exception:
+        return None
+
+
+def is_window_fullscreen(win: dict) -> bool:
+    # Niri versions differ: check explicit field if present, else compare window vs workspace output size
+    if "is_fullscreen" in win:
+        return bool(win.get("is_fullscreen"))
+    return False
+
+
+def find_nearest_empty_workspace_idx(workspaces: list[dict], windows: list[dict], current_ws: dict) -> tuple[int, bool] | None:
+    output = current_ws.get("output")
+    ws_id = current_ws.get("id")
+    cur_idx = int(current_ws.get("idx") or 1)
+
+    same_ws_count = sum(1 for w in windows if w.get("workspace_id") == ws_id)
+    if same_ws_count <= 1:
+        return None
+
+    output_ws = [ws for ws in workspaces if ws.get("output") == output]
+    occupied_ids = {w.get("workspace_id") for w in windows}
+    idx_to_empty: dict[int, bool] = {}
+    for ws in output_ws:
+        widx = ws.get("idx")
+        if isinstance(widx, int):
+            idx_to_empty[widx] = ws.get("id") not in occupied_ids
+
+    max_idx = max(idx_to_empty.keys(), default=cur_idx)
+    # Prefer nearest existing empty workspace index
+    for dist in range(1, max_idx + 1):
+        for cand in (cur_idx + dist, cur_idx - dist):
+            if cand >= 1 and idx_to_empty.get(cand) is True:
+                return cand, bool(current_ws.get("is_active") or current_ws.get("is_focused"))
+
+    # Niri creates dynamic workspaces at the end automatically
+    return max_idx + 1, bool(current_ws.get("is_active") or current_ws.get("is_focused"))
+
+
+def move_window_to_empty_workspace(win: dict) -> None:
+    wid = win.get("id")
+    ws_id = win.get("workspace_id")
+    if wid is None or ws_id is None:
+        return
+
+    workspaces = niri_json("workspaces")
+    windows = niri_json("windows")
+    if not isinstance(workspaces, list) or not isinstance(windows, list):
+        return
+
+    current_ws = next((ws for ws in workspaces if ws.get("id") == ws_id), None)
+    if current_ws is None:
+        return
+
+    result = find_nearest_empty_workspace_idx(workspaces, windows, current_ws)
+    if result is None:
+        return
+    target_idx, should_follow = result
+
+    cmd = [
+        "niri", "msg", "action", "move-window-to-workspace",
+        "--window-id", str(wid),
+        "--focus", "true" if (bool(win.get("is_focused")) or should_follow) else "false",
+        str(target_idx),
+    ]
+    subprocess.run(
+        cmd,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=2,
+        check=False,
+    )
+
+
+def acquire_lock() -> object:
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/niri-runtime-{os.getuid()}"
+    os.makedirs(runtime_dir, exist_ok=True)
+    lock_path = os.path.join(runtime_dir, "niri-game-fullscreen-ws.lock")
+    fp = open(lock_path, "w")
+    try:
+        fcntl.flock(fp, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit(0)
+    fp.write(f"{os.getpid()}\n")
+    fp.flush()
+    return fp
+
+
+def run_watch_loop() -> None:
+    prev_fullscreen: dict[int, bool] = {}
+    last_moved_at: dict[int, float] = {}
+
+    while True:
+        proc = subprocess.Popen(
+            ["niri", "msg", "-j", "event-stream"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            bufsize=1,
+        )
+        assert proc.stdout is not None
+        try:
+            for line in proc.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+
+                if "WindowOpenedOrChanged" in event:
+                    win = event["WindowOpenedOrChanged"].get("window") or {}
+                    windows = [win] if win else []
+                elif "WindowsChanged" in event:
+                    windows = event["WindowsChanged"].get("windows") or []
+                else:
+                    continue
+
+                now = time.monotonic()
+                for w in windows:
+                    wid = w.get("id")
+                    if not isinstance(wid, int):
+                        continue
+                    is_fs = is_window_fullscreen(w)
+                    was_fs = prev_fullscreen.get(wid, False)
+                    prev_fullscreen[wid] = is_fs
+
+                    if is_fs and not was_fs and (now - last_moved_at.get(wid, 0.0) > 1.5):
+                        if is_game_window(w):
+                            last_moved_at[wid] = now
+                            move_window_to_empty_workspace(w)
+        finally:
+            proc.terminate()
+            proc.wait()
+
+        time.sleep(1.0)
+
+
+def main() -> None:
+    signal.signal(signal.SIGINT, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    _lock_fp = acquire_lock()
+    run_watch_loop()
+
+
+if __name__ == "__main__":
+    main()

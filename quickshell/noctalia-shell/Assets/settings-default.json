@@ -539,6 +539,8 @@
     "screenUnlock": "",
     "performanceModeEnabled": "",
     "performanceModeDisabled": "",
+    "gameModeEnabled": "",
+    "gameModeDisabled": "",
     "powerSavingModeEnabled": "",
     "powerSavingModeDisabled": "",
     "startup": "",

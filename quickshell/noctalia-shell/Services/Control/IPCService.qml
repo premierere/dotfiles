@@ -796,6 +796,18 @@ Singleton {
       PowerProfileService.setNoctaliaPerformance(false);
     }
 
+    function toggleGameMode() {
+      PowerProfileService.toggleGameMode();
+    }
+
+    function enableGameMode() {
+      PowerProfileService.setGameMode(true);
+    }
+
+    function disableGameMode() {
+      PowerProfileService.setGameMode(false);
+    }
+
     function togglePowerSaving() {
       PowerProfileService.togglePowerSaving();
     }

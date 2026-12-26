@@ -266,6 +266,7 @@ Singleton {
         state: {
           doNotDisturb: NotificationService.doNotDisturb,
           noctaliaPerformanceMode: PowerProfileService.noctaliaPerformanceMode,
+          gameMode: PowerProfileService.gameMode,
           powerSavingMode: PowerProfileService.powerSavingMode,
           barVisible: BarService.isVisible,
           openedPanel: PanelService.openedPanel?.objectName || "",

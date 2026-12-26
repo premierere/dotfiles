@@ -87,8 +87,9 @@ Singleton {
     }
   }
 
-  // Track performance mode state for hooks
+  // Track performance, game, and power-saving mode state for hooks
   property bool wasPerformanceModeEnabled: false
+  property bool wasGameModeEnabled: false
   property bool wasPowerSavingModeEnabled: false
   property bool performanceHookApplied: false
 
@@ -108,7 +109,7 @@ Singleton {
     if (PowerProfileService.powerSavingMode) {
       return "power-saver";
     }
-    if (PowerProfileService.noctaliaPerformanceMode) {
+    if (PowerProfileService.gameMode || PowerProfileService.noctaliaPerformanceMode) {
       return "performance";
     }
     return "balanced";
@@ -136,10 +137,13 @@ Singleton {
 
     const perfScriptOn = (Settings.data.hooks?.enabled && Settings.data.hooks?.performanceModeEnabled) ? Settings.data.hooks.performanceModeEnabled : "";
     const perfScriptOff = Settings.data.hooks?.performanceModeDisabled || "";
+    const gameScriptOn = ((Settings.data.hooks?.enabled && Settings.data.hooks?.gameModeEnabled) ? Settings.data.hooks.gameModeEnabled : "") || "/home/premierere/.local/bin/noctalia-game-mode on";
+    const gameScriptOff = ((Settings.data.hooks?.enabled && Settings.data.hooks?.gameModeDisabled) ? Settings.data.hooks.gameModeDisabled : "") || "/home/premierere/.local/bin/noctalia-game-mode off";
     const ecoScriptOn = ((Settings.data.hooks?.enabled && Settings.data.hooks?.powerSavingModeEnabled) ? Settings.data.hooks.powerSavingModeEnabled : "") || "/home/premierere/.local/bin/noctalia-power-saving-mode on";
     const ecoScriptOff = ((Settings.data.hooks?.enabled && Settings.data.hooks?.powerSavingModeDisabled) ? Settings.data.hooks.powerSavingModeDisabled : "") || "/home/premierere/.local/bin/noctalia-power-saving-mode off";
 
     const wantPerf = PowerProfileService.noctaliaPerformanceMode && !!(Settings.data.hooks?.enabled) && (Settings.data.noctaliaPerformance?.hardwareBoost !== false) && perfScriptOn !== "";
+    const wantGame = PowerProfileService.gameMode;
     const wantEco = PowerProfileService.powerSavingMode;
     const targetProfile = _currentDbusTargetProfile();
 
@@ -149,6 +153,15 @@ Singleton {
       const shouldRun = Settings.data.hooks?.enabled || performanceHookApplied;
       performanceHookApplied = false;
       if (shouldRun && _runPowerModeScript(perfScriptOff, targetProfile)) {
+        return;
+      }
+      reconcilePowerModeHooks();
+      return;
+    }
+
+    if (wasGameModeEnabled && !wantGame) {
+      wasGameModeEnabled = false;
+      if (_runPowerModeScript(gameScriptOff, targetProfile)) {
         return;
       }
       reconcilePowerModeHooks();
@@ -168,6 +181,15 @@ Singleton {
       wasPerformanceModeEnabled = true;
       performanceHookApplied = true;
       if (_runPowerModeScript(perfScriptOn, "performance")) {
+        return;
+      }
+      reconcilePowerModeHooks();
+      return;
+    }
+
+    if (!wasGameModeEnabled && wantGame) {
+      wasGameModeEnabled = true;
+      if (_runPowerModeScript(gameScriptOn, "performance")) {
         return;
       }
       reconcilePowerModeHooks();
@@ -207,6 +229,10 @@ Singleton {
   Connections {
     target: PowerProfileService
     function onNoctaliaPerformanceModeChanged() {
+      powerModeHookDebounceTimer.restart();
+    }
+
+    function onGameModeChanged() {
       powerModeHookDebounceTimer.restart();
     }
 
@@ -406,9 +432,10 @@ Singleton {
                      wasLocked = PanelService.lockScreen.active;
                      lockScreenActiveConnection.target = PanelService.lockScreen;
                    }
-                   // Initialize performance and power saving mode state tracking
+                   // Initialize performance, game, and power saving mode state tracking
                    wasPerformanceModeEnabled = PowerProfileService.noctaliaPerformanceMode && !!(Settings.data.hooks?.enabled) && (Settings.data.noctaliaPerformance?.hardwareBoost !== false) && !!(Settings.data.hooks?.performanceModeEnabled);
                    performanceHookApplied = wasPerformanceModeEnabled;
+                   wasGameModeEnabled = PowerProfileService.gameMode;
                    wasPowerSavingModeEnabled = PowerProfileService.powerSavingMode;
                    // Execute startup hook
                    executeStartupHook();

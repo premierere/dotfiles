@@ -86,6 +86,11 @@ NIconButton {
         "icon": "performance"
       },
       {
+        "label": PowerProfileService.getModeName("gamemode") + (PowerProfileService.currentMode === "gamemode" ? " ✓" : (PowerProfileService.pendingMode === "gamemode" ? ` (${PowerProfileService.pendingSeconds}s)` : "")),
+        "action": "mode-gamemode",
+        "icon": "device-gamepad-2"
+      },
+      {
         "label": I18n.tr("actions.widget-settings"),
         "action": "widget-settings",
         "icon": "settings"
@@ -102,6 +107,8 @@ NIconButton {
                      PowerProfileService.setMode("balanced");
                    } else if (action === "mode-performance") {
                      PowerProfileService.setMode("performance");
+                   } else if (action === "mode-gamemode") {
+                     PowerProfileService.setMode("gamemode");
                    } else if (action === "widget-settings") {
                      BarService.openWidgetSettings(screen, section, sectionWidgetIndex, widgetId, widgetSettings);
                    }

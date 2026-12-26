@@ -423,6 +423,8 @@
         "colorGeneration": "",
         "darkModeChange": "",
         "enabled": true,
+        "gameModeDisabled": "/home/premierere/.local/bin/noctalia-game-mode off",
+        "gameModeEnabled": "/home/premierere/.local/bin/noctalia-game-mode on",
         "performanceModeDisabled": "/home/premierere/.local/bin/noctalia-performance-mode off",
         "performanceModeEnabled": "/home/premierere/.local/bin/noctalia-performance-mode on",
         "powerSavingModeDisabled": "/home/premierere/.local/bin/noctalia-power-saving-mode off",
@@ -430,7 +432,7 @@
         "screenLock": "",
         "screenUnlock": "",
         "session": "",
-        "startup": "/home/premierere/.local/bin/noctalia-performance-mode off; /home/premierere/.local/bin/noctalia-power-saving-mode off",
+        "startup": "/home/premierere/.local/bin/noctalia-performance-mode off; /home/premierere/.local/bin/noctalia-power-saving-mode off; /home/premierere/.local/bin/noctalia-game-mode off",
         "wallpaperChange": ""
     },
     "idle": {
