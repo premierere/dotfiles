@@ -1,72 +1,128 @@
-# Dotfiles (MangoWM + Noctalia Rice)
+# My MangoWM Rice
 
-MangoWM port of the CachyOS / Arch + Niri + Noctalia Shell + Ghostty rice, preserving the same UI, custom Noctalia Shell modules, visual effects, and keybinding workflow with a native MangoWM 0.19+ (`mmsg` JSON IPC + `scroller` layout) backend.
+This is my setup on CachyOS (should also work on Arch with minor tweaks).
 
-## 🖥️ System & Components
+The configs are modular under `.config/mango/cfg/`, using the scroller layout by default, paired with a modified [Noctalia Shell](https://github.com/noctalia-dev/noctalia-shell) (Quickshell).
 
-- **Compositor:** [MangoWM](https://github.com/DreamMaoMao/mango) (Wayland compositor configured with `scroller` layout, vertical tag animations, blur, shadows, and rounded corners)
-- **Bar & Shell:** [Noctalia Shell](https://github.com/noctalia-dev/noctalia-shell) (Quickshell-based custom fork)
-  - Native MangoWM 0.19+ backend (`Services/Compositor/MangoService.qml`) via `mmsg watch/get/dispatch`
-  - Custom Lunar Calendar (Âm lịch Việt Nam)
-  - Weather widget with location & centered layout
-  - Custom Top Pill OSD (`WorkspaceFocusOSD`)
-  - Bottom Screen Hot Corners (`Mod+D` peek desktop & `Mod+Space` launcher)
-  - Unified Power Modes (`noctalia-performance-mode`, `noctalia-power-saving-mode` with `wlr-randr` refresh-rate switching, `noctalia-brightness`)
-- **Terminals:** [Ghostty](https://ghostty.org/) (default), [Kitty](https://sw.kovidgoyal.net/kitty/), [Alacritty](https://alacritty.org/)
-- **Shell:** Fish
-- **Fonts:** Google Sans Flex, JetBrainsMono Nerd Font, Cascadia Code Nerd Font
-- **System Fetch:** Fastfetch
+List of required software:
+- CachyOS or Arch Linux
+- mangowm (0.19+)
+- xdg-desktop-portal-wlr
+- xdg-desktop-portal-gtk
+- noctalia-qs (official repo on CachyOS, or `noctalia-qs-legacy-v4` from AUR on plain Arch)
+- swaylock
+- grim
+- slurp
+- wl-clipboard
+- cliphist
+- brightnessctl
+- playerctl
+- pipewire
+- wireplumber
+- pavucontrol
+- power-profiles-daemon
+- wlr-randr
+- imagemagick
+- ffmpeg
+- xdg-utils
+- polkit
+- kitty (default terminal), ghostty, alacritty
+- fish
+- fastfetch
+- mangohud and lib32-mangohud
+- scx-tools / scx-scheds and gamemode (optional, used by game mode)
+- rsync, git
+- fonts: Google Sans Flex (included in `fonts/`), ttf-jetbrains-mono-nerd, ttf-cascadia-code-nerd
 
-## 📁 Repository Structure
+Scripts included in `.local/bin/`:
+- `mango-toggle-desktop`: peeks at the desktop by minimizing/restoring windows on the current tag
+- `mango-screenshot`: region, full screen, or window screenshot saved to `~/Pictures/Screenshots` and copied to clipboard
+- `mango-game-fullscreen-ws`: watches `mmsg watch all-clients` and moves fullscreen games to the nearest empty tag
+- `noctalia-game-mode`: toggles a gaming override file (`.config/mango/cfg/gamemode.conf`), 144Hz monitor rule, tearing/no-blur/no-shadow rules, `scx_lavd` in gaming mode, `gamemoded`, and max fan speed
+- `noctalia-performance-mode`: performance profile with max fan speed, max Intel iGPU / NVIDIA clocks, and `gamemoded`
+- `noctalia-power-saving-mode`: drops CPU/iGPU/NVIDIA clocks, caps brightness, and applies power-saving sysfs tweaks
+- `noctalia-brightness`: brightness wrapper that respects the power-saving brightness cap
 
-```
-.
-├── .config/
-│   ├── mango/             # Modular MangoWM config (scroller layout, keybinds, rules, animations, noctalia.conf)
-│   ├── xdg-desktop-portal/# mango-portals.conf (wlr + gtk portals)
-│   ├── noctalia/          # Noctalia settings, colors, plugins (mango template enabled)
-│   ├── ghostty/           # Ghostty terminal config, shaders, themes
-│   ├── kitty/             # Kitty terminal config & themes
-│   ├── alacritty/         # Alacritty configuration
-│   ├── fish/              # Fish shell configuration
-│   ├── fastfetch/         # Fastfetch configuration & ASCII art
-│   ├── fontconfig/        # Font rules (Google Sans Flex fallback)
-│   ├── gtk-3.0/           # GTK 3 theme settings
-│   ├── gtk-4.0/           # GTK 4 theme settings
-│   ├── MangoHud/          # Gaming overlay configuration
-│   └── environment.d/     # Default environment (TERMINAL=ghostty)
-├── quickshell/
-│   └── noctalia-shell/    # Custom Noctalia Shell source with native MangoWM 0.19+ IPC & template support
-├── pictures/
-│   └── Wallpapers/        # Curated desktop wallpapers
-├── fonts/
-│   └── GoogleSansFlex.ttf # Google Sans Flex variable font
-├── .local/
-│   └── bin/               # mango-toggle-desktop & power/brightness scripts
-├── packages.txt           # Required Pacman & AUR packages
-├── install.sh             # Symlink to restore.sh
-├── restore.sh             # Install packages, fonts & deploy configs
-├── backup.sh              # Sync current system configs into this repo
-└── README.md
-```
+Notes on hardware-specific bits:
+- Fan control in `noctalia-performance-mode` and `noctalia-game-mode` targets an HP laptop `hwmon` node named `hp` (`pwm1_enable`). On other hardware it prints a warning and skips it.
+- `.config/MangoHud/MangoHud.conf` pins `pci_dev=0000:01:00.0` (my RTX 3050 laptop GPU). Change or remove that line if your GPU is at a different PCI address.
+- `.config/mango/cfg/gamemode.conf` sets `eDP-1` to `1920x1080@144`. Adjust it to match your monitor.
 
-## 🚀 Usage
-
-### 1. Fresh Install / Full Setup (Packages + Configs)
+Install:
 ```bash
+git clone -b mangowm https://github.com/premierere/dotfiles.git ~/dotfiles
+cd ~/dotfiles
 ./install.sh
-# or ./restore.sh
 ```
 
-**Options:**
-- `./restore.sh`: Full installation (checks/installs packages, auto-detects or lets you choose a login manager if missing, restores fonts & configs).
-- `./restore.sh --skip-packages` (or `-s`): Restore configs and fonts without checking packages or login manager.
-- `./restore.sh --packages-only` (or `-p`): Only install required packages and login manager.
-- `./restore.sh --login-manager=<name>`: Pre-select login manager if none exists (`ly`, `sddm`, `gdm`, `tuigreet`, `lightdm`, `skip`).
+Other flags for `./restore.sh` (which `install.sh` symlinks to):
+- `./restore.sh --skip-packages` (`-s`): only restore configs and fonts
+- `./restore.sh --packages-only` (`-p`): only install packages and login manager
+- `./restore.sh --login-manager=<name>`: pick one if none exists (`ly`, `sddm`, `gdm`, `tuigreet`, `lightdm`, `skip`)
 
-### 2. Backup updates
+The repo uses `__HOME__` placeholders in static config files and `restore.sh` replaces them with your `$HOME` when copying.
+
+Backup local changes:
 ```bash
 ./backup.sh
-# or commit & push:
 ./backup.sh --push
 ```
+
+Note: other branch [`niri`](https://github.com/premierere/dotfiles/tree/niri) has the Niri version of this same setup.
+
+Feel free to use anything from this (or all of it) for whatever you want.
+
+Keybinds:
+- Super + Space => Application launcher
+- Super + M => Wallpaper selector
+- Super + X => Session / power menu
+- Super + Q => Close window
+- Super + D => Peek desktop
+- Super + Return => Open terminal (kitty)
+- Super + B => Open default browser
+- Super + E => Open file manager / home folder
+- Super + S => Open default text editor
+- Super + Alt + L => Lock screen (swaylock)
+- Super + Alt + S => Toggle orca screen reader
+
+- Super + O => Workspace overview (all)
+- Super + Shift + O => Overview
+- Alt + Tab / Alt + Shift + Tab => Window switcher (disabled while focused window is fullscreen)
+- Super + Tab / Super + Shift + Tab => Workspace switcher
+
+- Super + Arrows / H J K L => Focus window
+- Super + Ctrl + Arrows / H J K L => Move / swap window
+- Super + Shift + Arrows / H J K L => Focus monitor
+- Super + Shift + Ctrl + Arrows / H J K L => Move window to monitor
+
+- Super + Page_Down / Page_Up / U / I => Switch tag
+- Super + Ctrl + Page_Down / Page_Up / U / I => Move window to tag
+- Super + Mouse wheel => Switch tag
+- Super + 1..9 => Switch to tag 1..9
+- Super + Ctrl + 1..9 => Move window to tag 1..9
+
+- Super + [ / ] or , / . => Stack window left / right (scroller)
+- Super + R => Cycle column width preset
+- Super + F => Toggle maximize
+- Super + Shift + F => Toggle fullscreen
+- Super + Ctrl + F => Set proportion to 1.0
+- Super + T => Center window
+- Super + - / = => Resize width
+- Super + Shift + - / = => Resize height
+- Super + V => Toggle floating
+- Super + W => Switch layout
+
+- Super + Shift + S => Screenshot region
+- Ctrl + Print => Screenshot screen
+- Alt + Print => Screenshot window
+
+- Super + Shift + G => Toggle Game Mode
+- Super + Shift + R => Reload MangoWM config
+- Super + Shift + P => Toggle monitor sleep
+- Super + Shift + E / Ctrl + Alt + Delete => Quit MangoWM
+
+- Super + Left Mouse => Move window
+- Super + Right Mouse => Resize window
+
+- XF86Audio* => Volume / mute / media controls (wpctl / playerctl)
+- XF86MonBrightnessUp / Down => Brightness (noctalia-brightness)
