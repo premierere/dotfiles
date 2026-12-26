@@ -12,7 +12,7 @@ Item {
 
   Process {
     id: desktopToggleProc
-    command: ["/home/premierere/.local/bin/niri-toggle-desktop"]
+    command: [(Quickshell.env("HOME") || "") + "/.local/bin/niri-toggle-desktop"]
     running: false
   }
 

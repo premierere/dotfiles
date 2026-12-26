@@ -71,7 +71,7 @@ spawn-at-startup "noctalia-shell"
 spawn-at-startup "xwayland-satellite"
 
 // Auto-move fullscreen games to the nearest empty workspace
-spawn-at-startup "/home/premierere/.local/bin/niri-game-fullscreen-ws"
+spawn-at-startup "__HOME__/.local/bin/niri-game-fullscreen-ws"
 
 
 // Change path of screenshots saving
@@ -143,8 +143,8 @@ binds {
     XF86AudioPrev        allow-when-locked=true { spawn-sh "playerctl previous"; }
     XF86AudioNext        allow-when-locked=true { spawn-sh "playerctl next"; }
 
-    XF86MonBrightnessUp allow-when-locked=true { spawn "/home/premierere/.local/bin/noctalia-brightness" "up"; }
-    XF86MonBrightnessDown allow-when-locked=true { spawn "/home/premierere/.local/bin/noctalia-brightness" "down"; }
+    XF86MonBrightnessUp allow-when-locked=true { spawn "__HOME__/.local/bin/noctalia-brightness" "up"; }
+    XF86MonBrightnessDown allow-when-locked=true { spawn "__HOME__/.local/bin/noctalia-brightness" "down"; }
 
     Mod+O repeat=false { toggle-overview; }
     Alt+Tab { spawn "/etc/xdg/quickshell/noctalia-shell/Scripts/bash/winsw-ctl.sh" "next"; }
