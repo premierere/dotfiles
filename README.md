@@ -4,6 +4,22 @@ This is my Niri setup on CachyOS (should also work on Arch with minor tweaks).
 
 Paired with a modified [Noctalia Shell](https://github.com/noctalia-dev/noctalia-shell) (Quickshell).
 
+Screenshots (shared Noctalia Shell UI, captured on MangoWM):
+
+![Desktop and Control Center](showcase/desktop-control-center.jpg)
+
+| Calendar & Weather | Launcher |
+| --- | --- |
+| ![Calendar and Weather](showcase/calendar-weather.jpg) | ![Launcher](showcase/launcher.jpg) |
+
+| Session Menu | Settings |
+| --- | --- |
+| ![Session Menu](showcase/session-menu.png) | ![Settings Panel](showcase/settings-panel.png) |
+
+| Control Center |
+| --- |
+| ![Control Center](showcase/control-center.png) |
+
 List of required software:
 - CachyOS or Arch Linux
 - niri
