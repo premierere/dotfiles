@@ -4,6 +4,22 @@ These are my setups on CachyOS (should also work on Arch with minor tweaks).
 
 Both branches share a modified [Noctalia Shell](https://github.com/noctalia-dev/noctalia-shell) (Quickshell), Kitty/Ghostty/Alacritty themes, Fish, Fastfetch, and Google Sans Flex + Nerd Fonts.
 
+Screenshots:
+
+![Desktop and Control Center](showcase/desktop-control-center.jpg)
+
+| Calendar & Weather | Launcher |
+| --- | --- |
+| ![Calendar and Weather](showcase/calendar-weather.jpg) | ![Launcher](showcase/launcher.jpg) |
+
+| Session Menu | Settings |
+| --- | --- |
+| ![Session Menu](showcase/session-menu.png) | ![Settings Panel](showcase/settings-panel.png) |
+
+| Control Center |
+| --- |
+| ![Control Center](showcase/control-center.png) |
+
 Branches:
 - [`mangowm`](https://github.com/premierere/dotfiles/tree/mangowm) - MangoWM 0.19+ setup (scroller layout, `mmsg` JSON IPC, `wlr-randr` power-saving mode, `mango-toggle-desktop`, `mango-screenshot`, `mango-game-fullscreen-ws`)
 - [`niri`](https://github.com/premierere/dotfiles/tree/niri) - Niri setup (`config.kdl`, `xwayland-satellite`, `niri-toggle-desktop`, `niri-game-fullscreen-ws`)
