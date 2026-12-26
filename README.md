@@ -4,6 +4,22 @@ This is my setup on CachyOS (should also work on Arch with minor tweaks).
 
 The configs are modular under `.config/mango/cfg/`, using the scroller layout by default, paired with a modified [Noctalia Shell](https://github.com/noctalia-dev/noctalia-shell) (Quickshell).
 
+Screenshots:
+
+![Desktop and Control Center](showcase/desktop-control-center.jpg)
+
+| Calendar & Weather | Launcher |
+| --- | --- |
+| ![Calendar and Weather](showcase/calendar-weather.jpg) | ![Launcher](showcase/launcher.jpg) |
+
+| Session Menu | Settings |
+| --- | --- |
+| ![Session Menu](showcase/session-menu.png) | ![Settings Panel](showcase/settings-panel.png) |
+
+| Control Center |
+| --- |
+| ![Control Center](showcase/control-center.png) |
+
 List of required software:
 - CachyOS or Arch Linux
 - mangowm (0.19+)
