@@ -17,7 +17,7 @@ end
 # default editor
 set -gx EDITOR nvim
 set -gx VISUAL nvim
-set -gx TERMINAL ghostty
+set -gx TERMINAL kitty
 
 
 # Added by Antigravity CLI installer

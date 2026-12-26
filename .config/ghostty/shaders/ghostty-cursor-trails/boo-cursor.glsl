@@ -23,7 +23,7 @@ const float TRAIL_EDGE_ALPHA = 0.0;     // Alpha at trailing edge (lagging end) 
 // === LEG COMPLETION (TOUR QUEUING SIMULATION) ===
 // Maximize persistence so multiple legs remain visible (creates "tour" illusion)
 const float SEGMENT_FADE_HOLD = 0.95;   // Start fade at 95% (slightly earlier for smoother transition)
-const float LEG_PERSISTENCE = 0.3;      // Extra seconds leg remains visible after completion (MAXIMIZED)
+const float LEG_PERSISTENCE = 0.0;      // Avoid running heavy shader math after animation completes
 
 // === MOVEMENT VALIDATION ===
 // REVERTED: Allow all legitimate movements; scroll glitch is engine-level limitation
@@ -172,6 +172,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord){
     fragColor = texture(iChannel0, fragCoord.xy / iResolution.xy);
     #endif
 
+    float baseProgress = iTime - iTimeCursorChange;
+    float maxProgress = ANIMATION_LENGTH + LEG_PERSISTENCE;
+    if (baseProgress < 0.0 || baseProgress >= maxProgress) {
+        return;
+    }
+
     // normalization & setup (-1, 1 coords)
     vec2 vu = normalize(fragCoord, 1.);
     vec2 offsetFactor = vec2(-.5, 0.5);
@@ -184,6 +190,14 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord){
     vec2 centerCP = previousCursor.xy - (previousCursor.zw * offsetFactor);
     vec2 halfSizeCP = previousCursor.zw * 0.5;
 
+    // Early-exit pixels outside the cursor movement bounding box (+ blur padding)
+    vec2 blurPad = vec2(normalize(vec2(BLUR + 2.0, BLUR + 2.0), 0.).x);
+    vec2 bboxMin = min(centerCP - halfSizeCP, centerCC - halfSizeCC) - blurPad;
+    vec2 bboxMax = max(centerCP + halfSizeCP, centerCC + halfSizeCC) + blurPad;
+    if (vu.x < bboxMin.x || vu.x > bboxMax.x || vu.y < bboxMin.y || vu.y > bboxMax.y) {
+        return;
+    }
+
     float sdfCurrentCursor = getSdfRectangle(vu, centerCC, halfSizeCC);
     
     float lineLength = distance(centerCC, centerCP);
@@ -191,13 +205,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord){
     float maxDist = currentCursor.w * MAX_VALID_MOVE_DISTANCE;
     
     vec4 newColor = vec4(fragColor);
-    float baseProgress = iTime - iTimeCursorChange;
     
     // === Leg validation: render if movement is valid and leg not fully complete ===
-    // Extended persistence (ANIMATION_LENGTH + LEG_PERSISTENCE) creates "tour" overlap
     bool isValidMovement = (lineLength > minDist) && 
-                           (lineLength < maxDist) && 
-                           (baseProgress < (ANIMATION_LENGTH * SEGMENT_FADE_HOLD) + LEG_PERSISTENCE);
+                           (lineLength < maxDist);
     
     bool animationActive = (baseProgress < ANIMATION_LENGTH - 0.001);
     

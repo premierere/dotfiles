@@ -1,6 +1,6 @@
 # Dotfiles (Personal Rice Backup)
 
-Private backup repository for my Linux rice configuration (CachyOS / Arch + Niri + Noctalia Shell + Ghostty).
+Private backup repository for my Linux rice configuration (CachyOS / Arch + Niri + Noctalia Shell + Kitty).
 
 ## 🖥️ System & Components
 
@@ -12,8 +12,8 @@ Private backup repository for my Linux rice configuration (CachyOS / Arch + Niri
   - Custom Top Pill OSD (workspace & focused app switch indicator)
   - Application icons in notification popups and notification history
 - **Terminals:**
-  - [Ghostty](https://ghostty.org/) (Default terminal)
-  - [Kitty](https://sw.kovidgoyal.net/kitty/)
+  - [Kitty](https://sw.kovidgoyal.net/kitty/) (Default terminal)
+  - [Ghostty](https://ghostty.org/)
   - [Alacritty](https://alacritty.org/)
 - **Shell:** Fish
 - **Fonts:** Google Sans Flex, JetBrainsMono Nerd Font
@@ -35,7 +35,7 @@ Private backup repository for my Linux rice configuration (CachyOS / Arch + Niri
 │   ├── gtk-3.0/       # GTK 3 theme settings
 │   ├── gtk-4.0/       # GTK 4 theme settings
 │   ├── MangoHud/      # Gaming overlay configuration
-│   └── environment.d/ # Default environment (TERMINAL=ghostty)
+│   └── environment.d/ # Default environment (TERMINAL=kitty)
 ├── quickshell/
 │   └── noctalia-shell/ # Complete custom Noctalia Shell source
 ├── pictures/
