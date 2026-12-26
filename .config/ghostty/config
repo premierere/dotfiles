@@ -28,4 +28,4 @@ command = fish
 
 # Hiệu ứng vệt con trỏ chuyển động mượt mà (Cursor Trail Animation giống Kitty / Neovide)
 custom-shader = /home/premierere/.config/ghostty/shaders/ghostty-cursor-trails/boo-cursor.glsl
-custom-shader-animation = always
+custom-shader-animation = true

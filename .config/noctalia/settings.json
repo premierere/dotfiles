@@ -28,7 +28,7 @@
         "showCategories": false,
         "showIconBackground": true,
         "sortByMostUsed": true,
-        "terminalCommand": "ghostty -e",
+        "terminalCommand": "kitty -e",
         "viewMode": "list"
     },
     "audio": {
@@ -164,8 +164,10 @@
                     ]
                 },
                 {
+                    "displayMode": "alwaysShow",
                     "iconColor": "none",
-                    "id": "PowerProfile"
+                    "id": "PowerProfile",
+                    "textColor": "none"
                 },
                 {
                     "displayMode": "alwaysShow",
@@ -647,6 +649,10 @@
             },
             {
                 "enabled": true,
+                "id": "kitty"
+            },
+            {
+                "enabled": true,
                 "id": "alacritty"
             }
         ],
@@ -696,13 +702,13 @@
         ],
         "useOriginalImages": false,
         "useSolidColor": false,
-        "useWallhaven": false,
+        "useWallhaven": true,
         "viewMode": "single",
         "wallhavenApiKey": "",
         "wallhavenCategories": "111",
         "wallhavenOrder": "desc",
         "wallhavenPurity": "100",
-        "wallhavenQuery": "",
+        "wallhavenQuery": "tif",
         "wallhavenRatios": "",
         "wallhavenResolutionHeight": "",
         "wallhavenResolutionMode": "atleast",
